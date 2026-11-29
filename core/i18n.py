@@ -2,7 +2,7 @@
 
 from typing import Dict
 
-WATERMARK_TEXT = "by 开能能"
+WATERMARK_TEXT = "by 许开能"
 SUPPORTED_LANGUAGES = ("id", "zh", "en")
 
 LANGUAGE_LABELS: Dict[str, str] = {
@@ -106,6 +106,7 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "preview_status_disabled": "Nonaktif",
         "preview_status_page_skip": "Tidak berlaku di halaman ini",
         "preview_btn_apply": "Terapkan ke Aturan",
+        "preview_no_image": "(tanpa gambar)",
         "preview_err_no_pdf": "Pilih file PDF sumber terlebih dahulu sebelum membuka preview.",
         "rule_dialog_title": "Edit Aturan Tanda Tangan",
         "rule_base_label": "Mode Penempatan",
@@ -185,6 +186,7 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "btn_run_export": "Export File .txt",
         "preview_title": "Preview Hasil Teks",
         "preview_empty": "Pilih Folder Target lalu klik 'Preview Isi' atau 'Export File .txt' untuk melihat daftar dokumen.",
+        "export_empty_content": "(kosong)",
         "err_select_scan_folder": "Pilih folder target terlebih dahulu.",
         "err_select_export_option": "Centang minimal satu jenis output file .txt.",
         "msg_export_done": "Export daftar selesai.\n\nFile dibuat:\n{files}",
@@ -371,6 +373,7 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "preview_status_disabled": "已禁用",
         "preview_status_page_skip": "此页不生效",
         "preview_btn_apply": "应用到规则表",
+        "preview_no_image": "（无图片）",
         "preview_err_no_pdf": "请先选择 PDF 源文件后再打开预览。",
         "rule_dialog_title": "编辑签名规则",
         "rule_base_label": "定位基础",
@@ -450,6 +453,7 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "btn_run_export": "导出 .txt 文件",
         "preview_title": "输出内容预览",
         "preview_empty": "选择目标文件夹，然后点击“预览内容”或“导出 .txt 文件”查看清单。",
+        "export_empty_content": "（空）",
         "err_select_scan_folder": "请先选择目标文件夹。",
         "err_select_export_option": "请至少勾选一种要导出的 .txt 清单。",
         "msg_export_done": "清单导出完成。\n\n已生成文件：\n{files}",
@@ -636,6 +640,7 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "preview_status_disabled": "Disabled",
         "preview_status_page_skip": "Skipped on this page",
         "preview_btn_apply": "Apply to Rules",
+        "preview_no_image": "(no image)",
         "preview_err_no_pdf": "Select a source PDF file first before opening preview.",
         "rule_dialog_title": "Edit Signature Rule",
         "rule_base_label": "Placement Mode",
@@ -715,6 +720,7 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "btn_run_export": "Export .txt Files",
         "preview_title": "Text Output Preview",
         "preview_empty": "Select a Target Folder, then click 'Preview Output' or 'Export .txt Files' to inspect generated lists.",
+        "export_empty_content": "(empty)",
         "err_select_scan_folder": "Select a target folder first.",
         "err_select_export_option": "Select at least one .txt output option.",
         "msg_export_done": "List export completed.\n\nGenerated files:\n{files}",

@@ -84,7 +84,9 @@ class ListExporterTab(QWidget):
 
         self.open_btn = QPushButton()
         self.open_btn.setCursor(Qt.PointingHandCursor)
+        self.open_btn.setEnabled(False)
         self.open_btn.clicked.connect(self._open_folder)
+        self.folder_picker.path_changed.connect(self._sync_open_btn)
 
         self.export_btn = QPushButton()
         self.export_btn.setObjectName("PrimaryButton")
@@ -174,7 +176,7 @@ class ListExporterTab(QWidget):
         for filename, content in outputs.items():
             editor = QPlainTextEdit()
             editor.setReadOnly(True)
-            editor.setPlainText(content if content.strip() else "(empty)")
+            editor.setPlainText(content if content.strip() else self.i18n.t("export_empty_content"))
             self.preview_tabs.addTab(editor, filename)
 
         has_tabs = len(outputs) > 0
@@ -225,6 +227,9 @@ class ListExporterTab(QWidget):
         except Exception as exc:
             self._set_status(f"{self.i18n.t('state_error')} {exc}", "error")
             QMessageBox.critical(self, self.i18n.t("msg_error"), str(exc))
+
+    def _sync_open_btn(self, _path: str = "") -> None:
+        self.open_btn.setEnabled(os.path.isdir(self.folder_picker.path()))
 
     def _open_folder(self) -> None:
         target = self.folder_picker.path()

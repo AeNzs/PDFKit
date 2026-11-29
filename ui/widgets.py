@@ -148,7 +148,7 @@ class PathPickerRow(QWidget):
 
 
 class WatermarkTableWidget(QTableWidget):
-    """Fluent-styled QTableWidget with a subtle 'by 开能能' watermark painted onto the viewport."""
+    """Fluent-styled QTableWidget with a subtle 'by 许开能' watermark painted onto the viewport."""
 
     def __init__(self, rows: int = 0, columns: int = 0, parent: Optional[QWidget] = None) -> None:
         super().__init__(rows, columns, parent)

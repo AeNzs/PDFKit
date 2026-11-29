@@ -5,8 +5,8 @@ from __future__ import annotations
 import os
 from typing import Dict, Optional
 
-from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QTimer
-from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtCore import QEasingCurve, QPointF, QPropertyAnimation, QRectF, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -29,7 +29,7 @@ from ui.tab_file_mover import FileMoverTab
 from ui.tab_list_exporter import ListExporterTab
 from ui.tab_logic_mapper import LogicMapperTab
 from ui.tab_pdf_sign import PdfSignTab
-from ui.theme import build_stylesheet
+from ui.theme import PALETTES, build_stylesheet
 from ui.update_dialog import UpdateCheckWorker, UpdateDialog
 
 
@@ -54,6 +54,7 @@ class MainWindow(QMainWindow):
         self._build_ui()
         self._apply_theme("light")
         self._retranslate_all()
+        self.setFocus()
 
         # Silent background update check shortly after window opens
         QTimer.singleShot(1500, lambda: self._check_updates(manual=False))
@@ -91,10 +92,12 @@ class MainWindow(QMainWindow):
         self.brand_title = QLabel()
         self.brand_title.setObjectName("BrandTitle")
 
-        self.collapse_btn = QPushButton("<<")
+        self.collapse_btn = QPushButton()
         self.collapse_btn.setObjectName("CollapseButton")
         self.collapse_btn.setCursor(Qt.PointingHandCursor)
-        self.collapse_btn.setFixedWidth(34)
+        self.collapse_btn.setFocusPolicy(Qt.TabFocus)
+        self.collapse_btn.setFixedSize(30, 30)
+        self.collapse_btn.setIconSize(QSize(16, 16))
         self.collapse_btn.setToolTip("Toggle sidebar")
         self.collapse_btn.clicked.connect(self._toggle_rail)
 
@@ -236,8 +239,46 @@ class MainWindow(QMainWindow):
         self.brand_title.setVisible(not self._rail_collapsed)
         self.brand_sub.setVisible(not self._rail_collapsed)
         self.nav_section_lbl.setVisible(not self._rail_collapsed)
-        self.collapse_btn.setText(">>" if self._rail_collapsed else "<<")
+        self._update_collapse_icon()
         self._update_nav_labels()
+
+    def _make_sidebar_toggle_icon(self, collapsed: bool, color_hex: str) -> QIcon:
+        """Draw a crisp 2x HiDPI Fluent sidebar collapse/expand vector icon."""
+        size = 16
+        dpr = 2
+        pm = QPixmap(size * dpr, size * dpr)
+        pm.fill(Qt.transparent)
+        pm.setDevicePixelRatio(dpr)
+
+        painter = QPainter(pm)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        pen = QPen(QColor(color_hex), 1.45, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.NoBrush)
+
+        # Rounded window frame + left rail divider
+        painter.drawRoundedRect(QRectF(1.5, 2.25, 13.0, 11.5), 2.4, 2.4)
+        painter.drawLine(QPointF(5.5, 2.5), QPointF(5.5, 13.5))
+
+        # Crisp chevron indicating collapse (left) or expand (right)
+        chevron = QPainterPath()
+        if collapsed:
+            chevron.moveTo(8.8, 5.8)
+            chevron.lineTo(11.2, 8.0)
+            chevron.lineTo(8.8, 10.2)
+        else:
+            chevron.moveTo(11.0, 5.8)
+            chevron.lineTo(8.6, 8.0)
+            chevron.lineTo(11.0, 10.2)
+        painter.drawPath(chevron)
+        painter.end()
+        return QIcon(pm)
+
+    def _update_collapse_icon(self) -> None:
+        palette = PALETTES.get(self._theme_mode, PALETTES["light"])
+        self.collapse_btn.setIcon(
+            self._make_sidebar_toggle_icon(self._rail_collapsed, palette["text_muted"])
+        )
 
     def _update_nav_labels(self) -> None:
         t = self.i18n.t
@@ -252,7 +293,7 @@ class MainWindow(QMainWindow):
             for btn, short, tip in zip(self.nav_buttons, short_labels, tooltips):
                 btn.setText(short)
                 btn.setToolTip(tip)
-            self.watermark_stamp.setText("开能能")
+            self.watermark_stamp.setText("许开能")
         else:
             full_labels = [
                 t("nav_pdf_sign"),
@@ -298,6 +339,7 @@ class MainWindow(QMainWindow):
         self.pdf_tab.set_dark_mode(is_dark)
         self.mover_tab.set_dark_mode(is_dark)
         self.logic_tab.set_dark_mode(is_dark)
+        self._update_collapse_icon()
 
     def _update_theme_button_label(self) -> None:
         key = "theme_light" if self._theme_mode == "dark" else "theme_dark"

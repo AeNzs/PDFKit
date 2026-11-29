@@ -60,6 +60,7 @@ class RuleEditorDialog(QDialog):
         form.setSpacing(10)
 
         self.base_combo = QComboBox()
+        self.base_combo.setCursor(Qt.PointingHandCursor)
         self.base_combo.addItem(self.i18n.t("val_text"), "text")
         self.base_combo.addItem(self.i18n.t("val_coordinate"), "coordinate")
         current_base = str(rule.get("base", "text")).lower()

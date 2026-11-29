@@ -16,6 +16,7 @@ PALETTES: Dict[str, Dict[str, str]] = {
         "text": "#1A1F29",
         "text_muted": "#525D70",
         "accent": "#0F6CBD",
+        "accent_fg": "#0F6CBD",
         "accent_hover": "#115EA3",
         "accent_pressed": "#0C4B85",
         "accent_soft": "#EBF3FC",
@@ -46,6 +47,7 @@ PALETTES: Dict[str, Dict[str, str]] = {
         "text": "#F2F5F9",
         "text_muted": "#A3AEC0",
         "accent": "#1975C5",
+        "accent_fg": "#6CB6FF",
         "accent_hover": "#2486DB",
         "accent_pressed": "#135D9E",
         "accent_soft": "#1C2E42",
@@ -162,7 +164,7 @@ def build_stylesheet(mode: str = "light") -> str:
     }}
 
     QLabel#WatermarkStamp {{
-        color: {p['accent']};
+        color: {p['accent_fg']};
         border: 1px solid {p['border_strong']};
         border-radius: 6px;
         padding: 5px 10px;
@@ -220,13 +222,13 @@ def build_stylesheet(mode: str = "light") -> str:
     QPushButton#NavButton:checked {{
         background-color: {p['surface']};
         border: 1px solid {p['border']};
-        border-left: 3px solid {p['accent']};
-        color: {p['accent']};
+        border-left: 3px solid {p['accent_fg']};
+        color: {p['accent_fg']};
         font-weight: 600;
     }}
 
     QPushButton#NavButton:focus {{
-        border: 2px solid {p['accent']};
+        border: 2px solid {p['accent_fg']};
     }}
 
     QFrame#SegmentedBox {{
@@ -260,13 +262,13 @@ def build_stylesheet(mode: str = "light") -> str:
     }}
 
     QPushButton#LangButton:focus {{
-        border: 2px solid {p['accent']};
+        border: 2px solid {p['accent_fg']};
     }}
 
     /* Fluent Tinted Secondary Accent Button */
     QPushButton#TintedButton {{
         background-color: {p['accent_soft']};
-        color: {p['accent']};
+        color: {p['accent_fg']};
         border: 1px solid {p['border_strong']};
         border-radius: 6px;
         padding: 6px 11px;
@@ -276,7 +278,7 @@ def build_stylesheet(mode: str = "light") -> str:
 
     QPushButton#TintedButton:hover {{
         background-color: {p['table_select']};
-        border-color: {p['accent']};
+        border-color: {p['accent_fg']};
     }}
 
     QPushButton#TintedButton:pressed {{
@@ -284,7 +286,7 @@ def build_stylesheet(mode: str = "light") -> str:
     }}
 
     QPushButton#TintedButton:focus {{
-        border: 2px solid {p['accent']};
+        border: 2px solid {p['accent_fg']};
     }}
 
     QPushButton#TintedButton:disabled {{
@@ -315,7 +317,7 @@ def build_stylesheet(mode: str = "light") -> str:
     }}
 
     QPushButton:focus {{
-        border: 2px solid {p['accent']};
+        border: 2px solid {p['accent_fg']};
     }}
 
     QPushButton:disabled {{
@@ -325,10 +327,26 @@ def build_stylesheet(mode: str = "light") -> str:
     }}
 
     QPushButton#CollapseButton {{
-        padding: 4px 4px;
+        background-color: transparent;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        padding: 0px;
         min-height: 20px;
         font-weight: 700;
         font-size: 11px;
+    }}
+
+    QPushButton#CollapseButton:hover {{
+        background-color: {p['hover']};
+        border: 1px solid {p['border']};
+    }}
+
+    QPushButton#CollapseButton:pressed {{
+        background-color: {p['pressed']};
+    }}
+
+    QPushButton#CollapseButton:focus {{
+        border: 2px solid {p['accent_fg']};
     }}
 
     /* Fluent Accent Primary Button */
@@ -379,7 +397,7 @@ def build_stylesheet(mode: str = "light") -> str:
     QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {{
         background-color: {p['surface']};
         border: 1px solid {p['border_strong']};
-        border-bottom: 2px solid {p['accent']};
+        border-bottom: 2px solid {p['accent_fg']};
     }}
 
     QLineEdit[mono="true"] {{
@@ -403,6 +421,10 @@ def build_stylesheet(mode: str = "light") -> str:
         border: 1px solid {p['border']};
         border-radius: 6px;
         padding: 4px;
+    }}
+
+    QListWidget:focus {{
+        border: 2px solid {p['accent_fg']};
     }}
 
     QListWidget::item {{
@@ -437,7 +459,7 @@ def build_stylesheet(mode: str = "light") -> str:
     }}
 
     QCheckBox:focus {{
-        color: {p['accent']};
+        color: {p['accent_fg']};
     }}
 
     /* Fluent DataGrid Table (Horizontal Dividers Only) */
@@ -468,7 +490,7 @@ def build_stylesheet(mode: str = "light") -> str:
     }}
 
     QTableWidget:focus {{
-        border: 2px solid {p['accent']};
+        border: 2px solid {p['accent_fg']};
     }}
 
     QHeaderView::section {{
@@ -493,7 +515,7 @@ def build_stylesheet(mode: str = "light") -> str:
     }}
 
     QPlainTextEdit:focus {{
-        border: 2px solid {p['accent']};
+        border: 2px solid {p['accent_fg']};
     }}
 
     /* Fluent Pivot Underline Tabs */
@@ -522,8 +544,15 @@ def build_stylesheet(mode: str = "light") -> str:
     }}
 
     QTabBar::tab:selected {{
-        color: {p['accent']};
-        border-bottom: 2.5px solid {p['accent']};
+        color: {p['accent_fg']};
+        border-bottom: 2.5px solid {p['accent_fg']};
+    }}
+
+    QTabBar::tab:focus {{
+        border: 1px solid {p['accent_fg']};
+        border-bottom: 2.5px solid {p['accent_fg']};
+        border-top-left-radius: 6px;
+        border-top-right-radius: 6px;
     }}
 
     /* Progress Bar */

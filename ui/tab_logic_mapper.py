@@ -156,6 +156,7 @@ class SourceRuleDialog(QDialog):
         form.addRow(t("logic_dlg_dir"), dir_row)
 
         self.action_combo = QComboBox()
+        self.action_combo.setCursor(Qt.PointingHandCursor)
         self.action_combo.addItem(t("logic_act_copy"), "copy")
         self.action_combo.addItem(t("logic_act_move"), "move")
         self.action_combo.setCurrentIndex(
@@ -164,6 +165,7 @@ class SourceRuleDialog(QDialog):
         form.addRow(t("logic_dlg_action"), self.action_combo)
 
         self.mode_combo = QComboBox()
+        self.mode_combo.setCursor(Qt.PointingHandCursor)
         self.mode_combo.addItem(t("logic_mode_token"), "token")
         self.mode_combo.addItem(t("logic_mode_contains"), "contains")
         self.mode_combo.addItem(t("logic_mode_regex"), "regex")
@@ -179,6 +181,7 @@ class SourceRuleDialog(QDialog):
         form.addRow(t("logic_dlg_pattern"), self.pattern_edit)
 
         self.conflict_combo = QComboBox()
+        self.conflict_combo.setCursor(Qt.PointingHandCursor)
         self.conflict_combo.addItem(t("logic_conf_skip"), "skip")
         self.conflict_combo.addItem(t("logic_conf_overwrite"), "overwrite")
         self.conflict_combo.setCurrentIndex(
@@ -289,6 +292,7 @@ class LogicMapperTab(QWidget):
         self.wmode_lbl.setObjectName("FieldLabel")
         self.wmode_lbl.setFixedWidth(130)
         self.wmode_combo = QComboBox()
+        self.wmode_combo.setCursor(Qt.PointingHandCursor)
         self.wmode_combo.currentIndexChanged.connect(self._on_work_mode_changed)
         mode_row.addWidget(self.wmode_lbl)
         mode_row.addWidget(self.wmode_combo, 1)
@@ -359,6 +363,7 @@ class LogicMapperTab(QWidget):
         self.scan_lbl = QLabel()
         self.scan_lbl.setObjectName("FieldLabel")
         self.scan_combo = QComboBox()
+        self.scan_combo.setCursor(Qt.PointingHandCursor)
         self.scan_combo.setMinimumWidth(165)
 
         eo_row.addWidget(self.regex_lbl)
@@ -510,7 +515,9 @@ class LogicMapperTab(QWidget):
 
         self.open_root_btn = QPushButton()
         self.open_root_btn.setCursor(Qt.PointingHandCursor)
+        self.open_root_btn.setEnabled(False)
         self.open_root_btn.clicked.connect(self._open_root)
+        self.root_picker.path_changed.connect(self._sync_open_btn)
 
         self.run_btn = QPushButton()
         self.run_btn.setObjectName("PrimaryButton")
@@ -544,7 +551,7 @@ class LogicMapperTab(QWidget):
         prev_layout.addWidget(self.preview_table, 2)
 
         self.empty_prev_lbl = QLabel()
-        self.empty_prev_lbl.setObjectName("PageDesc")
+        self.empty_prev_lbl.setObjectName("EmptyHint")
         self.empty_prev_lbl.setAlignment(Qt.AlignCenter)
         self.empty_prev_lbl.setWordWrap(True)
         prev_layout.addWidget(self.empty_prev_lbl)
@@ -594,6 +601,9 @@ class LogicMapperTab(QWidget):
         v.addWidget(name_lbl)
         parent_layout.addWidget(box, 1)
         return val_lbl, name_lbl
+
+    def _sync_open_btn(self, _path: str = "") -> None:
+        self.open_root_btn.setEnabled(os.path.isdir(self.root_picker.path()))
 
     def set_dark_mode(self, dark: bool) -> None:
         self.rules_table.set_dark_mode(dark)

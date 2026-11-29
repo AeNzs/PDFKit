@@ -89,7 +89,9 @@ class FileMoverTab(QWidget):
 
         self.open_root_btn = QPushButton()
         self.open_root_btn.setCursor(Qt.PointingHandCursor)
+        self.open_root_btn.setEnabled(False)
         self.open_root_btn.clicked.connect(self._open_root)
+        self.root_picker.path_changed.connect(self._sync_open_btn)
 
         self.move_btn = QPushButton()
         self.move_btn.setObjectName("PrimaryButton")
@@ -332,6 +334,9 @@ class FileMoverTab(QWidget):
             self._set_status(f"{t('state_error')} {exc}", "error")
             QMessageBox.critical(self, t("msg_error"), str(exc))
             return False
+
+    def _sync_open_btn(self, _path: str = "") -> None:
+        self.open_root_btn.setEnabled(os.path.isdir(self.root_picker.path()))
 
     def _open_root(self) -> None:
         target = self.root_picker.path()

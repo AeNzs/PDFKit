@@ -179,9 +179,9 @@ class PdfPreviewCanvas(QWidget):
                 a_wrect = self._pdf_to_widget_rect(
                     QRectF(anchor_r.x0, anchor_r.y0, anchor_r.width, anchor_r.height)
                 )
-                pen = QPen(QColor("#1D4ED8") if is_selected else QColor(29, 78, 216, 130), 1.5, Qt.DashLine)
+                pen = QPen(QColor("#0F6CBD") if is_selected else QColor(15, 108, 189, 145), 1.5, Qt.DashLine)
                 painter.setPen(pen)
-                painter.setBrush(QColor(29, 78, 216, 26))
+                painter.setBrush(QColor(15, 108, 189, 26))
                 painter.drawRect(a_wrect)
 
             pdf_rect = self.rule_pdf_rect(idx)
@@ -203,7 +203,7 @@ class PdfPreviewCanvas(QWidget):
                 dy = wrect.y() + (wrect.height() - scaled.height()) / 2.0
                 painter.drawPixmap(QPointF(dx, dy), scaled)
             else:
-                painter.fillRect(wrect, QColor(180, 35, 24, 30))
+                painter.fillRect(wrect, QColor(15, 108, 189, 28))
 
             # Draw border and rule tag
             border_color = QColor("#0F6CBD") if is_selected else QColor("#0F766E")
@@ -403,6 +403,7 @@ class SignaturePreviewDialog(QDialog):
         zoom_lbl = QLabel(t("preview_zoom_label"))
         zoom_lbl.setObjectName("FieldLabel")
         self.zoom_combo = QComboBox()
+        self.zoom_combo.setCursor(Qt.PointingHandCursor)
         for pct in (75, 100, 125, 150, 200):
             self.zoom_combo.addItem(f"{pct}%", pct / 100.0)
         self.zoom_combo.setCurrentIndex(2)  # 125%
@@ -473,6 +474,7 @@ class SignaturePreviewDialog(QDialog):
         form.setSpacing(8)
 
         self.base_combo = QComboBox()
+        self.base_combo.setCursor(Qt.PointingHandCursor)
         self.base_combo.addItem(t("val_text"), "text")
         self.base_combo.addItem(t("val_coordinate"), "coordinate")
         self.base_combo.currentIndexChanged.connect(self._on_spin_edited)
@@ -564,7 +566,7 @@ class SignaturePreviewDialog(QDialog):
         self.rule_list.blockSignals(True)
         self.rule_list.clear()
         for idx, rule in enumerate(self.edited_rules):
-            img = os.path.basename(str(rule.get("image", ""))) or "(no image)"
+            img = os.path.basename(str(rule.get("image", ""))) or self.i18n.t("preview_no_image")
             anchor = str(rule.get("anchor", ""))
             label = f"#{idx + 1}  {img}"
             if str(rule.get("base", "text")).lower() == "text" and anchor:
