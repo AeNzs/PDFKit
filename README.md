@@ -110,3 +110,12 @@ PDF整理工具/
     ├── build_exe.bat
     └── installer.iss
 ```
+
+---
+
+## Lisensi / License
+
+Proyek ini dirilis di bawah lisensi ganda (**Apache-2.0 OR MIT**). Anda dapat memilih salah satu lisensi berikut:
+
+- [Apache License, Version 2.0](LICENSE-APACHE)
+- [MIT License](LICENSE-MIT)
