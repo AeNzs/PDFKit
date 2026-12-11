@@ -33,8 +33,12 @@ from core.i18n import I18n
 from core.pdf_sign import (
     DEFAULT_CONFIG_PATH,
     clone_default_rules,
+    collect_input_pdfs,
+    load_pdf_sign_settings,
     load_rules,
+    run_sign_only,
     run_split_and_sign,
+    save_pdf_sign_settings,
     save_rules,
 )
 from ui.preview_dialog import SignaturePreviewDialog
@@ -172,8 +176,13 @@ class PdfSignTab(QWidget):
         self.rules: List[Dict[str, Any]] = load_rules()
         self._worker: Optional[WorkerThread] = None
         self._last_output_dir: str = ""
+        self._last_sign_only: bool = False
 
         self._build_ui()
+        saved_settings = load_pdf_sign_settings()
+        if saved_settings.get("signature_dir"):
+            self.sig_picker.set_path(saved_settings["signature_dir"])
+        self.sig_picker.path_changed.connect(self._on_sig_dir_changed)
         self.retranslate_ui()
 
     def _build_ui(self) -> None:
@@ -199,7 +208,7 @@ class PdfSignTab(QWidget):
         grid.setVerticalSpacing(10)
 
         self.pdf_picker = PathPickerRow(
-            "", mode="file", file_filter="PDF Files (*.pdf)", extensions=(".pdf",)
+            "", mode="pdf_any", file_filter="PDF Files (*.pdf)", extensions=(".pdf",)
         )
         self.excel_picker = PathPickerRow(
             "", mode="file", file_filter="Excel Files (*.xlsx *.xlsm)", extensions=(".xlsx", ".xlsm")
@@ -207,10 +216,15 @@ class PdfSignTab(QWidget):
         self.output_picker = PathPickerRow("", mode="dir")
         self.sig_picker = PathPickerRow("", mode="dir")
 
+        self.sign_only_chk = QCheckBox()
+        self.sign_only_chk.setCursor(Qt.PointingHandCursor)
+        self.sign_only_chk.toggled.connect(self._on_sign_only_toggled)
+
         grid.addWidget(self.pdf_picker, 0, 0)
         grid.addWidget(self.excel_picker, 0, 1)
         grid.addWidget(self.output_picker, 1, 0)
         grid.addWidget(self.sig_picker, 1, 1)
+        grid.addWidget(self.sign_only_chk, 2, 0, 1, 2)
         root.addWidget(file_card)
 
         # Rules card (toolbar + DataGrid table cleanly grouped)
@@ -320,6 +334,15 @@ class PdfSignTab(QWidget):
         self.log_box.setMaximumHeight(140)
         root.addWidget(self.log_box, 1)
 
+    def _on_sig_dir_changed(self, path: str) -> None:
+        save_pdf_sign_settings({"signature_dir": path})
+
+    def _on_sign_only_toggled(self, checked: bool) -> None:
+        self.excel_picker.setEnabled(not checked)
+        self.run_btn.setText(
+            self.i18n.t("btn_run_sign_only" if checked else "btn_run_pdf_sign")
+        )
+
     def set_dark_mode(self, dark: bool) -> None:
         self.table.set_dark_mode(dark)
 
@@ -328,10 +351,18 @@ class PdfSignTab(QWidget):
         self.title_lbl.setText(t("pdf_header_title"))
         self.desc_lbl.setText(t("pdf_header_desc"))
 
-        self.pdf_picker.set_texts(t("lbl_source_pdf"), t("btn_browse"), t("not_selected"), t("dlg_pick_pdf"))
+        self.pdf_picker.set_any_texts(
+            t("lbl_source_pdf_any"),
+            t("btn_pick_file"),
+            t("btn_pick_folder"),
+            t("ph_source_pdf_any"),
+            t("dlg_pick_pdf"),
+            t("lbl_source_pdf_any"),
+        )
         self.excel_picker.set_texts(t("lbl_excel_split"), t("btn_browse"), t("not_selected"), t("dlg_pick_excel"))
         self.output_picker.set_texts(t("lbl_output_dir"), t("btn_browse"), t("not_selected"), t("dlg_pick_output"))
         self.sig_picker.set_texts(t("lbl_sig_dir"), t("btn_browse"), t("not_selected"), t("dlg_pick_sig_dir"))
+        self.sign_only_chk.setText(t("chk_sign_only"))
 
         self.rules_title_lbl.setText(t("rules_title"))
         self.empty_rules_lbl.setText(t("rules_empty"))
@@ -344,7 +375,7 @@ class PdfSignTab(QWidget):
         self.reset_btn.setText(t("btn_reset_rules"))
 
         self.open_out_btn.setText(t("btn_open_folder"))
-        self.run_btn.setText(t("btn_run_pdf_sign"))
+        self.run_btn.setText(t("btn_run_sign_only" if self.sign_only_chk.isChecked() else "btn_run_pdf_sign"))
         self.log_lbl.setText(t("log_title"))
         self.clear_log_btn.setText(t("btn_clear_log"))
 
@@ -420,16 +451,18 @@ class PdfSignTab(QWidget):
 
     def _open_preview(self) -> None:
         t = self.i18n.t
-        pdf_path = self.pdf_picker.path()
-        if not pdf_path or not os.path.isfile(pdf_path):
-            self._set_status(t("preview_err_no_pdf"), "error")
-            QMessageBox.warning(self, t("msg_warning"), t("preview_err_no_pdf"))
+        pdf_source = self.pdf_picker.path()
+        pdfs = collect_input_pdfs(pdf_source)
+        if not pdfs:
+            msg_key = "err_no_pdf_in_source" if (pdf_source and os.path.isdir(pdf_source)) else "preview_err_no_pdf"
+            self._set_status(t(msg_key), "error")
+            QMessageBox.warning(self, t("msg_warning"), t(msg_key))
             return
 
         try:
             dlg = SignaturePreviewDialog(
                 i18n=self.i18n,
-                pdf_path=pdf_path,
+                pdf_path=pdfs[0],
                 rules=self.rules,
                 signature_dir=self.sig_picker.path(),
                 parent=self,
@@ -481,6 +514,7 @@ class PdfSignTab(QWidget):
 
     def _save_rules(self) -> None:
         saved_path = save_rules(self.rules, DEFAULT_CONFIG_PATH)
+        save_pdf_sign_settings({"signature_dir": self.sig_picker.path()})
         QMessageBox.information(
             self,
             self.i18n.t("msg_info"),
@@ -545,12 +579,15 @@ class PdfSignTab(QWidget):
         excel_path = self.excel_picker.path()
         output_dir = self.output_picker.path()
         sig_dir = self.sig_picker.path()
+        sign_only = self.sign_only_chk.isChecked()
 
-        if not pdf_path or not os.path.isfile(pdf_path):
-            self._set_status(t("err_select_pdf"), "error")
-            QMessageBox.warning(self, t("msg_warning"), t("err_select_pdf"))
+        pdfs = collect_input_pdfs(pdf_path)
+        if not pdfs:
+            msg_key = "err_no_pdf_in_source" if (pdf_path and os.path.isdir(pdf_path)) else "err_select_pdf"
+            self._set_status(t(msg_key), "error")
+            QMessageBox.warning(self, t("msg_warning"), t(msg_key))
             return
-        if not excel_path or not os.path.isfile(excel_path):
+        if not sign_only and (not excel_path or not os.path.isfile(excel_path)):
             self._set_status(t("err_select_excel"), "error")
             QMessageBox.warning(self, t("msg_warning"), t("err_select_excel"))
             return
@@ -569,20 +606,35 @@ class PdfSignTab(QWidget):
             QMessageBox.warning(self, t("msg_warning"), t("err_no_active_rules"))
             return
 
+        save_pdf_sign_settings({"signature_dir": sig_dir})
+        self._last_sign_only = sign_only
+
         self.log_box.clear()
         self._append_log(t("log_pdf_start"))
-        self._append_log(t("log_pdf_step1"))
+        if not sign_only:
+            self._append_log(t("log_pdf_step1"))
+        else:
+            self._append_log(t("log_pdf_step2"))
         self._set_status(t("state_running"), "running")
         self._set_running(True)
 
-        self._worker = WorkerThread(
-            run_split_and_sign,
-            pdf_path=pdf_path,
-            excel_path=excel_path,
-            output_dir=output_dir,
-            signature_dir=sig_dir,
-            rules=active_rules,
-        )
+        if sign_only:
+            self._worker = WorkerThread(
+                run_sign_only,
+                pdf_source=pdf_path,
+                output_dir=output_dir,
+                signature_dir=sig_dir,
+                rules=active_rules,
+            )
+        else:
+            self._worker = WorkerThread(
+                run_split_and_sign,
+                pdf_path=pdf_path,
+                excel_path=excel_path,
+                output_dir=output_dir,
+                signature_dir=sig_dir,
+                rules=active_rules,
+            )
         self._worker.log_signal.connect(self._append_log)
         self._worker.progress_signal.connect(self._on_progress)
         self._worker.finished_signal.connect(self._on_finished)
@@ -600,16 +652,16 @@ class PdfSignTab(QWidget):
         self.open_out_btn.setEnabled(True)
         self._append_log(t("log_pdf_done"))
         self._set_status(t("state_done"), "done")
-        QMessageBox.information(
-            self,
-            t("msg_done"),
-            t(
+        if self._last_sign_only or not result.get("split_dir"):
+            msg = t("msg_sign_only_done", signed_dir=result["signed_dir"], count=result["count"])
+        else:
+            msg = t(
                 "msg_pdf_done",
                 split_dir=result["split_dir"],
                 signed_dir=result["signed_dir"],
                 count=result["count"],
-            ),
-        )
+            )
+        QMessageBox.information(self, t("msg_done"), msg)
 
     def _on_error(self, message: str) -> None:
         t = self.i18n.t

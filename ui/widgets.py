@@ -52,9 +52,15 @@ class DropPathEdit(QLineEdit):
 
     path_changed = Signal(str)
 
-    def __init__(self, accept_dirs: bool = False, extensions: tuple[str, ...] = ()) -> None:
+    def __init__(
+        self,
+        accept_dirs: bool = False,
+        accept_files: bool = True,
+        extensions: tuple[str, ...] = (),
+    ) -> None:
         super().__init__()
         self._accept_dirs = accept_dirs
+        self._accept_files = accept_files
         self._extensions = tuple(ext.lower() for ext in extensions)
         self.setAcceptDrops(True)
         self.setProperty("mono", True)
@@ -67,7 +73,7 @@ class DropPathEdit(QLineEdit):
                 if self._accept_dirs and os.path.isdir(path):
                     event.acceptProposedAction()
                     return
-                if not self._accept_dirs and os.path.isfile(path):
+                if self._accept_files and os.path.isfile(path):
                     if not self._extensions or path.lower().endswith(self._extensions):
                         event.acceptProposedAction()
                         return
@@ -82,7 +88,7 @@ class DropPathEdit(QLineEdit):
 
 
 class PathPickerRow(QWidget):
-    """Label + drag-drop path input + browse button."""
+    """Label + drag-drop path input + browse button (supports file, dir, or Option A pdf_any)."""
 
     path_changed = Signal(str)
 
@@ -100,39 +106,75 @@ class PathPickerRow(QWidget):
         self._mode = mode
         self._file_filter = file_filter
         self._dialog_title = dialog_title
+        self._folder_dialog_title = dialog_title
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
 
         self.label = QLabel(label_text)
         self.label.setObjectName("FieldLabel")
         self.label.setFixedWidth(130)
 
-        self.edit = DropPathEdit(accept_dirs=(mode == "dir"), extensions=extensions)
+        accept_dirs = mode in ("dir", "pdf_any")
+        accept_files = mode in ("file", "pdf_any")
+        self.edit = DropPathEdit(
+            accept_dirs=accept_dirs,
+            accept_files=accept_files,
+            extensions=extensions,
+        )
         self.edit.setPlaceholderText(placeholder)
         self.edit.textChanged.connect(self.path_changed.emit)
 
-        self.browse_btn = QPushButton("Browse...")
-        self.browse_btn.setCursor(Qt.PointingHandCursor)
-        self.browse_btn.setFixedWidth(88)
-        self.browse_btn.clicked.connect(self._browse)
-
         layout.addWidget(self.label)
         layout.addWidget(self.edit, 1)
-        layout.addWidget(self.browse_btn)
 
-    def _browse(self) -> None:
-        current = self.path()
-        start_dir = current if os.path.isdir(current) else (os.path.dirname(current) if current else "")
-        if self._mode == "dir":
-            selected = QFileDialog.getExistingDirectory(self, self._dialog_title, start_dir)
+        if mode == "pdf_any":
+            self.file_btn = QPushButton("File")
+            self.file_btn.setCursor(Qt.PointingHandCursor)
+            self.file_btn.setFixedWidth(56)
+            self.file_btn.clicked.connect(self._browse_file)
+
+            self.folder_btn = QPushButton("Folder")
+            self.folder_btn.setCursor(Qt.PointingHandCursor)
+            self.folder_btn.setFixedWidth(64)
+            self.folder_btn.clicked.connect(self._browse_folder)
+
+            self.browse_btn = self.file_btn
+            layout.addWidget(self.file_btn)
+            layout.addWidget(self.folder_btn)
         else:
-            selected, _ = QFileDialog.getOpenFileName(
-                self, self._dialog_title, start_dir, self._file_filter
-            )
+            self.file_btn = None
+            self.folder_btn = None
+            self.browse_btn = QPushButton("Browse...")
+            self.browse_btn.setCursor(Qt.PointingHandCursor)
+            self.browse_btn.setFixedWidth(88)
+            self.browse_btn.clicked.connect(self._browse)
+            layout.addWidget(self.browse_btn)
+
+    def _start_dir(self) -> str:
+        current = self.path()
+        return current if os.path.isdir(current) else (os.path.dirname(current) if current else "")
+
+    def _browse_file(self) -> None:
+        selected, _ = QFileDialog.getOpenFileName(
+            self, self._dialog_title, self._start_dir(), self._file_filter
+        )
         if selected:
             self.set_path(selected)
+
+    def _browse_folder(self) -> None:
+        selected = QFileDialog.getExistingDirectory(
+            self, self._folder_dialog_title, self._start_dir()
+        )
+        if selected:
+            self.set_path(selected)
+
+    def _browse(self) -> None:
+        if self._mode == "dir":
+            self._browse_folder()
+        else:
+            self._browse_file()
 
     def path(self) -> str:
         return self.edit.text().strip()
@@ -145,6 +187,24 @@ class PathPickerRow(QWidget):
         self.browse_btn.setText(browse_text)
         self.edit.setPlaceholderText(placeholder)
         self._dialog_title = dialog_title
+
+    def set_any_texts(
+        self,
+        label_text: str,
+        file_btn_text: str,
+        folder_btn_text: str,
+        placeholder: str,
+        file_title: str,
+        folder_title: str,
+    ) -> None:
+        self.label.setText(label_text)
+        if self.file_btn is not None:
+            self.file_btn.setText(file_btn_text)
+        if self.folder_btn is not None:
+            self.folder_btn.setText(folder_btn_text)
+        self.edit.setPlaceholderText(placeholder)
+        self._dialog_title = file_title
+        self._folder_dialog_title = folder_title
 
 
 class WatermarkTableWidget(QTableWidget):

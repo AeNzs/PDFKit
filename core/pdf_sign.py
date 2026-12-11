@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
 import sys
-from typing import Any, Callable, Dict, List
+from typing import Any, Callable, Dict, List, Optional
 
 import pymupdf
 from openpyxl import load_workbook
@@ -43,6 +44,65 @@ def get_config_path() -> str:
 
 
 DEFAULT_CONFIG_PATH = get_config_path()
+
+
+def get_settings_path() -> str:
+    """Return writable pdf_sign_settings.json path in per-user AppData."""
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        cfg_dir = os.path.join(appdata, "PDF整理工具")
+        os.makedirs(cfg_dir, exist_ok=True)
+        return os.path.join(cfg_dir, "pdf_sign_settings.json")
+    return os.path.join(get_app_dir(), "pdf_sign_settings.json")
+
+
+DEFAULT_SETTINGS_PATH = get_settings_path()
+
+
+def load_pdf_sign_settings(path: str = DEFAULT_SETTINGS_PATH) -> Dict[str, Any]:
+    """Load persistent Module 01 settings such as saved signature image directory."""
+    defaults: Dict[str, Any] = {"signature_dir": ""}
+    if os.path.exists(path):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                defaults["signature_dir"] = str(data.get("signature_dir") or "").strip()
+        except Exception:
+            pass
+    return defaults
+
+
+def save_pdf_sign_settings(settings: Dict[str, Any], path: str = DEFAULT_SETTINGS_PATH) -> str:
+    """Persist Module 01 settings to AppData JSON."""
+    parent = os.path.dirname(path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    current = load_pdf_sign_settings(path)
+    current.update({"signature_dir": str(settings.get("signature_dir") or "").strip()})
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(current, f, indent=4, ensure_ascii=False)
+    return path
+
+
+def collect_input_pdfs(pdf_source: str) -> List[str]:
+    """Resolve either a single .pdf file or all direct .pdf children inside a folder (non-recursive)."""
+    cleaned = (pdf_source or "").strip()
+    if not cleaned:
+        return []
+    if os.path.isfile(cleaned):
+        return [cleaned] if cleaned.lower().endswith(".pdf") else []
+    if os.path.isdir(cleaned):
+        files: List[str] = []
+        for entry in sorted(os.scandir(cleaned), key=lambda e: e.name.lower()):
+            if (
+                entry.is_file()
+                and entry.name.lower().endswith(".pdf")
+                and not entry.name.startswith(("~$", "."))
+            ):
+                files.append(entry.path)
+        return files
+    return []
 
 DEFAULT_RULES: List[Dict[str, Any]] = [
     {
@@ -320,6 +380,57 @@ def sign_pdf(
         log(f"[SIGN] {os.path.basename(signed_path)} | Rule {item['index']} | {target} | {item['count']} page(s)")
 
 
+def _unique_output_pdf_path(target_dir: str, base_filename: str, src_path: Optional[str] = None) -> str:
+    """Return a non-colliding output .pdf path inside target_dir without overwriting src_path."""
+    candidate = os.path.join(target_dir, base_filename)
+    src_abs = os.path.abspath(src_path).lower() if src_path else ""
+    if not os.path.exists(candidate) and os.path.abspath(candidate).lower() != src_abs:
+        return candidate
+    stem, ext = os.path.splitext(candidate)
+    n = 2
+    while True:
+        alt = f"{stem}_{n}{ext}"
+        if not os.path.exists(alt) and os.path.abspath(alt).lower() != src_abs:
+            return alt
+        n += 1
+
+
+def run_sign_only(
+    pdf_source: str,
+    output_dir: str,
+    signature_dir: str,
+    rules: List[Dict[str, Any]],
+    log: Callable[[str], None],
+    progress: Optional[Callable[[int, int], None]] = None,
+) -> Dict[str, Any]:
+    """Sign 1 .pdf file or all .pdf files in a folder directly into output_dir/Signed without splitting."""
+    input_pdfs = collect_input_pdfs(pdf_source)
+    if not input_pdfs:
+        raise ValueError("No PDF files found in the selected source.")
+
+    signed_dir = os.path.join(output_dir, "Signed")
+    os.makedirs(signed_dir, exist_ok=True)
+
+    signed_files: List[str] = []
+    total = len(input_pdfs)
+    log(f"[INFO] Sign-only mode: {total} PDF file(s) -> {signed_dir}")
+
+    for idx, src_pdf in enumerate(input_pdfs, start=1):
+        filename = os.path.basename(src_pdf)
+        dest_pdf = _unique_output_pdf_path(signed_dir, filename, src_path=src_pdf)
+        sign_pdf(src_pdf, dest_pdf, rules, signature_dir, log)
+        signed_files.append(dest_pdf)
+        if progress:
+            progress(idx, total)
+
+    return {
+        "split_dir": "",
+        "signed_dir": signed_dir,
+        "files": signed_files,
+        "count": len(signed_files),
+    }
+
+
 def run_split_and_sign(
     pdf_path: str,
     excel_path: str,
@@ -329,25 +440,155 @@ def run_split_and_sign(
     log: Callable[[str], None],
     progress: Callable[[int, int], None] | None = None,
 ) -> Dict[str, Any]:
+    input_pdfs = collect_input_pdfs(pdf_path)
+    if not input_pdfs:
+        raise ValueError("No PDF files found in the selected source.")
+
     split_dir = os.path.join(output_dir, "Split")
     signed_dir = os.path.join(output_dir, "Signed")
 
-    split_files = split_pdf(pdf_path, excel_path, split_dir, log, progress=progress)
+    split_files: List[str] = []
+    for src_pdf in input_pdfs:
+        log(f"[SOURCE] {os.path.basename(src_pdf)}")
+        chunk = split_pdf(src_pdf, excel_path, split_dir, log, progress=progress)
+        split_files.extend(chunk)
+
     if not split_files:
         raise ValueError("No PDF pages matched any keyword in the Excel file.")
 
     os.makedirs(signed_dir, exist_ok=True)
     total_files = len(split_files)
+    signed_files: List[str] = []
     for idx, split_file in enumerate(split_files, start=1):
         filename = os.path.basename(split_file)
-        signed_path = os.path.join(signed_dir, filename)
+        signed_path = _unique_output_pdf_path(signed_dir, filename, src_path=split_file)
         sign_pdf(split_file, signed_path, rules, signature_dir, log)
+        signed_files.append(signed_path)
         if progress:
             progress(idx, total_files)
 
     return {
         "split_dir": split_dir,
         "signed_dir": signed_dir,
-        "files": split_files,
-        "count": len(split_files),
+        "files": signed_files,
+        "count": len(signed_files),
     }
+
+
+def render_pdf_preview_page(
+    pdf_source: str,
+    page_index: int,
+    zoom: float,
+    rules: List[Dict[str, Any]],
+    signature_dir: str,
+) -> Dict[str, Any]:
+    """Render one PDF page to base64 PNG plus anchor/signature placement rects for interactive preview."""
+    pdfs = collect_input_pdfs(pdf_source)
+    if not pdfs:
+        raise ValueError("No PDF files found in the selected source.")
+
+    target_pdf = pdfs[0]
+    safe_zoom = max(0.5, min(2.5, float(zoom or 1.25)))
+    doc = pymupdf.open(target_pdf)
+    try:
+        page_count = len(doc)
+        if page_count <= 0:
+            raise ValueError("Selected PDF has zero pages.")
+        clamped_idx = max(0, min(page_count - 1, int(page_index)))
+        page = doc[clamped_idx]
+        rect = page.rect
+
+        pix = page.get_pixmap(matrix=pymupdf.Matrix(safe_zoom, safe_zoom), alpha=False)
+        png_b64 = base64.b64encode(pix.tobytes("png")).decode("ascii")
+
+        overlays: List[Dict[str, Any]] = []
+        sig_images: Dict[str, str] = {}
+        mime_by_ext = {
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".webp": "image/webp",
+        }
+
+        for idx, rule in enumerate(rules):
+            enabled = bool(rule.get("enabled", True))
+            base = str(rule.get("base", "text")).lower()
+            anchor = str(rule.get("anchor", "")).strip()
+            image_name = str(rule.get("image", "")).strip()
+            off_x = float(rule.get("offset_x", 0))
+            off_y = float(rule.get("offset_y", 0))
+            width = max(8.0, float(rule.get("width", 60)))
+            height = max(8.0, float(rule.get("height", 43)))
+            matches_page = page_matches(rule, clamped_idx, page_count)
+
+            anchor_rect_dict: Optional[Dict[str, float]] = None
+            pdf_rect_dict: Optional[Dict[str, float]] = None
+            status = "disabled"
+
+            if enabled:
+                if not matches_page:
+                    status = "page_skip"
+                elif base == "coordinate":
+                    status = "coord"
+                    pdf_rect_dict = {"x": off_x, "y": off_y, "width": width, "height": height}
+                else:
+                    found = page.search_for(anchor) if anchor else []
+                    if found:
+                        r = found[0]
+                        anchor_rect_dict = {
+                            "x": float(r.x0),
+                            "y": float(r.y0),
+                            "width": float(r.width),
+                            "height": float(r.height),
+                        }
+                        pdf_rect_dict = {
+                            "x": float(r.x0) + off_x,
+                            "y": float(r.y0) + off_y,
+                            "width": width,
+                            "height": height,
+                        }
+                        status = "matched"
+                    else:
+                        status = "unmatched"
+
+            if image_name and image_name not in sig_images:
+                img_path = resolve_image_path(signature_dir, image_name)
+                if os.path.isfile(img_path):
+                    ext = os.path.splitext(img_path)[1].lower()
+                    mime = mime_by_ext.get(ext, "image/png")
+                    with open(img_path, "rb") as img_f:
+                        sig_b64 = base64.b64encode(img_f.read()).decode("ascii")
+                    sig_images[image_name] = f"data:{mime};base64,{sig_b64}"
+
+            overlays.append(
+                {
+                    "index": idx,
+                    "enabled": enabled,
+                    "base": base,
+                    "anchor": anchor,
+                    "image": image_name,
+                    "offset_x": off_x,
+                    "offset_y": off_y,
+                    "width": width,
+                    "height": height,
+                    "page_matches": matches_page,
+                    "status": status,
+                    "anchor_rect": anchor_rect_dict,
+                    "pdf_rect": pdf_rect_dict,
+                }
+            )
+
+        return {
+            "pdf_path": target_pdf,
+            "pdf_name": os.path.basename(target_pdf),
+            "page_index": clamped_idx,
+            "page_count": page_count,
+            "page_width_pt": float(rect.width),
+            "page_height_pt": float(rect.height),
+            "zoom": safe_zoom,
+            "image_data_url": f"data:image/png;base64,{png_b64}",
+            "overlays": overlays,
+            "sig_images": sig_images,
+        }
+    finally:
+        doc.close()

@@ -291,15 +291,25 @@ def create_alias_mockup(output_path: str) -> str:
     return output_path
 
 
-def _code_in_filename(code: str, filename: str) -> bool:
-    """Check if code appears in filename respecting ASCII alnum boundaries on edges."""
+def _is_compound_code(code: str) -> bool:
+    """Return True when alias code contains separators (e.g. RIM-IWIP, PJI-MXZ-26001)."""
+    return bool(re.search(r"[-_/\s.]", code.strip()))
+
+
+def _find_code_match(code: str, filename: str) -> Optional[re.Match]:
+    """Find code in filename respecting ASCII alnum boundaries on edges."""
     cleaned = code.strip()
     if not cleaned:
-        return False
+        return None
     escaped = re.escape(cleaned)
     left = r"(?<![A-Za-z0-9])" if (cleaned[0].isascii() and cleaned[0].isalnum()) else ""
     right = r"(?![A-Za-z0-9])" if (cleaned[-1].isascii() and cleaned[-1].isalnum()) else ""
-    return re.search(f"{left}{escaped}{right}", filename, flags=re.IGNORECASE) is not None
+    return re.search(f"{left}{escaped}{right}", filename, flags=re.IGNORECASE)
+
+
+def _code_in_filename(code: str, filename: str) -> bool:
+    """Check if code appears in filename respecting ASCII alnum boundaries on edges."""
+    return _find_code_match(code, filename) is not None
 
 
 def extract_key_from_text(text: str, compiled_regex: re.Pattern) -> Optional[str]:
@@ -321,14 +331,29 @@ def resolve_pt_for_file(
     fallback_regex: Optional[re.Pattern],
     ignore_keys: set[str],
 ) -> Optional[str]:
-    """Resolve pt_name for a raw monthly file using Alias Table then optional regex."""
+    """Resolve pt_name: Tier 1 prioritizes compound aliases over single-token aliases, then fallback regex."""
     active_aliases = [
         a for a in aliases
         if a.get("enabled", True) and str(a.get("match_code", "")).strip() and str(a.get("pt_name", "")).strip()
     ]
-    active_aliases.sort(key=lambda a: len(str(a.get("match_code", "")).strip()), reverse=True)
 
+    compound_matches: List[Tuple[int, int, str]] = []
+    single_aliases: List[Dict[str, Any]] = []
     for alias in active_aliases:
+        code = str(alias.get("match_code", "")).strip()
+        if _is_compound_code(code):
+            match = _find_code_match(code, filename)
+            if match is not None:
+                compound_matches.append((-len(code), match.start(), str(alias.get("pt_name", "")).strip()))
+        else:
+            single_aliases.append(alias)
+
+    if compound_matches:
+        compound_matches.sort(key=lambda item: (item[0], item[1]))
+        return compound_matches[0][2]
+
+    single_aliases.sort(key=lambda a: len(str(a.get("match_code", "")).strip()), reverse=True)
+    for alias in single_aliases:
         code = str(alias.get("match_code", "")).strip()
         if _code_in_filename(code, filename):
             return str(alias.get("pt_name", "")).strip()

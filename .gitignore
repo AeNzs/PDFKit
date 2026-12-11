@@ -1,3 +1,34 @@
+# Secrets & credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.crt
+*.cer
+*.der
+*.kdbx
+*.sig
+*secret*
+*credential*
+*token*.json
+*token*.txt
+id_rsa*
+id_ed25519*
+.npmrc
+.pypirc
+.netrc
+
+# Local user configs & logs
+signature_rules.json
+pdf_sign_settings.json
+logic_mapper_rules.json
+*.log
+
 # Python bytecode & caches
 __pycache__/
 *.py[cod]
@@ -6,21 +37,23 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
-*.pdf
+
 # Virtual environments
 .venv/
 venv/
 env/
 
-# Build & installer artifacts
+# Build, Node, PyInstaller & Tauri artifacts
 build/
 dist/
+dist-web/
 installer_output/
+node_modules/
+src-tauri/target/
+src-tauri/binaries/
+src-tauri/gen/
 *.spec
-
-# Local user config & logs
-signature_rules.json
-*.log
+*.pdf
 
 # OS & editor files
 .DS_Store
