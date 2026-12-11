@@ -17,7 +17,7 @@ export function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const [appInfo, setAppInfo] = useState<AppInfo>({
-    version: "1.2.1",
+    version: "1.2.2",
     repo: "AeNzs/PDFKit",
     watermark: "by 许开能",
     signature_config_path: "",

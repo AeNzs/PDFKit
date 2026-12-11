@@ -288,17 +288,21 @@ def download_installer(
 
 
 def launch_installer_for_update(installer_path: str) -> None:
-    """Launch Inno Setup installer silently to close, update, and restart the app."""
+    """Launch Inno Setup or NSIS installer silently to close, update, and restart the app."""
     if not os.path.isfile(installer_path):
         raise FileNotFoundError(f"Installer file not found: {installer_path}")
 
-    cmd = [
-        installer_path,
-        "/SILENT",
-        "/SP-",
-        "/CLOSEAPPLICATIONS",
-        "/RESTARTAPPLICATIONS",
-    ]
+    lower_name = os.path.basename(installer_path).lower()
+    if lower_name.endswith("-setup.exe"):
+        cmd = [installer_path]
+    else:
+        cmd = [
+            installer_path,
+            "/SILENT",
+            "/SP-",
+            "/CLOSEAPPLICATIONS",
+            "/RESTARTAPPLICATIONS",
+        ]
     creation_flags = 0
     if os.name == "nt":
         creation_flags = (

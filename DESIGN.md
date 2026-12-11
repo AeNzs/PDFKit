@@ -1,6 +1,6 @@
 # DESIGN.md: PDF整理工具
 
-> Design direction and visual system for **PDF整理工具** (`v1.2.1`, watermark `by 许开能`).
+> Design direction and visual system for **PDF整理工具** (`v1.2.2`, watermark `by 许开能`).
 > Tauri v2 + React + Vite + Tailwind CSS + Lucide Icons + Python Sidecar.
 
 ---
