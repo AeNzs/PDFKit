@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
@@ -24,16 +24,89 @@ class MoveEntry:
     error_message: str = ""
 
 
+def _clean_path(raw: Any) -> str:
+    """Strip surrounding whitespace and quotes copied from Windows Explorer."""
+    return str(raw or "").strip().strip('"').strip("'")
+
+
 def _normalize_item_type(raw_type: Optional[object], source_path: str) -> str:
-    """Parse Column C ('file' / 'folder'); auto-detect on disk if blank."""
+    """Parse Column C ('file' / 'folder' / 'auto'); auto-detect on disk if blank."""
     text = str(raw_type or "").strip().lower()
     if text in ("folder", "dir", "directory", "文件夹", "目录"):
         return "folder"
     if text in ("file", "文件"):
         return "file"
-    if os.path.isdir(source_path):
+    if source_path and os.path.isdir(source_path):
         return "folder"
     return "file"
+
+
+def build_move_entries_from_rows(root_folder: str, rows: List[Dict[str, Any]]) -> List[MoveEntry]:
+    """Build MoveEntry items from pasted table rows with disk auto-detection for file/folder."""
+    root = _clean_path(root_folder)
+    if not root or not os.path.isdir(root):
+        raise ValueError("Please select a valid Root Folder.")
+
+    entries: List[MoveEntry] = []
+    for idx, row in enumerate(rows, start=1):
+        item_name = str(row.get("item_name") or "").strip()
+        if not item_name:
+            continue
+        folder_name = str(row.get("folder_name") or "").strip()
+        raw_type = str(row.get("item_type") or "").strip().lower()
+        effective_type = "" if raw_type in ("", "auto") else raw_type
+
+        source_path = os.path.join(root, item_name)
+        dest_folder = os.path.join(root, folder_name) if folder_name else root
+        item_type = _normalize_item_type(effective_type, source_path)
+        exists = os.path.isdir(source_path) if item_type == "folder" else os.path.isfile(source_path)
+
+        entries.append(
+            MoveEntry(
+                row=idx,
+                item_name=item_name,
+                item_type=item_type,
+                folder_name=folder_name,
+                source_path=source_path,
+                dest_folder=dest_folder,
+                exists=exists,
+                status="ready" if exists else "missing",
+            )
+        )
+    return entries
+
+
+def read_mapping_excel_rows(excel_path: str) -> List[Dict[str, str]]:
+    """Read rows from an Excel mapping file into editable table format without requiring root_folder."""
+    wb = load_workbook(_clean_path(excel_path), data_only=True)
+    try:
+        ws = wb.worksheets[0]
+        rows: List[Dict[str, str]] = []
+        row_idx = 2
+        while True:
+            raw_item = ws.cell(row=row_idx, column=1).value
+            raw_folder = ws.cell(row=row_idx, column=2).value
+            raw_type = ws.cell(row=row_idx, column=3).value
+            if raw_item is None or str(raw_item).strip() == "":
+                break
+            type_text = str(raw_type or "").strip().lower()
+            if type_text in ("folder", "dir", "directory", "文件夹", "目录"):
+                norm_type = "folder"
+            elif type_text in ("file", "文件"):
+                norm_type = "file"
+            else:
+                norm_type = "auto"
+            rows.append(
+                {
+                    "item_name": str(raw_item).strip(),
+                    "folder_name": "" if raw_folder is None else str(raw_folder).strip(),
+                    "item_type": norm_type,
+                }
+            )
+            row_idx += 1
+        return rows
+    finally:
+        wb.close()
 
 
 def find_mapping_excel(start_folder: str, filename: str = "mapping.xlsx") -> Optional[str]:
@@ -109,12 +182,13 @@ def execute_file_moves(
     entries: List[MoveEntry],
     log: Callable[[str], None],
     progress: Callable[[int, int], None] | None = None,
-) -> Dict[str, int]:
+) -> Dict[str, Any]:
     """Move all existing files and folders into their destination folders."""
     moved = 0
     not_found = 0
     errors = 0
     total = len(entries)
+    undo_records: List[Dict[str, str]] = []
 
     for idx, entry in enumerate(entries, start=1):
         is_folder = entry.item_type == "folder"
@@ -144,6 +218,7 @@ def execute_file_moves(
                     progress(idx, total)
                 continue
 
+            dir_existed = os.path.isdir(entry.dest_folder)
             os.makedirs(entry.dest_folder, exist_ok=True)
             if os.path.exists(target_path):
                 if os.path.isdir(target_path):
@@ -154,6 +229,14 @@ def execute_file_moves(
             shutil.move(clean_src, target_path)
             entry.status = "moved"
             moved += 1
+            undo_records.append(
+                {
+                    "from": target_path,
+                    "to": clean_src,
+                    "item_type": entry.item_type,
+                    "created_dir": "" if dir_existed else entry.dest_folder,
+                }
+            )
             tag = "FOLDER" if is_folder else "FILE"
             log(f"[MOVED {tag}] Row {entry.row}: {entry.item_name} -> {entry.folder_name}")
         except Exception as exc:
@@ -170,7 +253,57 @@ def execute_file_moves(
         "moved": moved,
         "not_found": not_found,
         "errors": errors,
+        "undo_records": undo_records,
     }
+
+
+def undo_file_moves(
+    undo_records: List[Dict[str, str]],
+    log: Callable[[str], None],
+    progress: Optional[Callable[[int, int], None]] = None,
+) -> Dict[str, int]:
+    """Revert the most recent batch of moved files/folders in reverse order."""
+    reverted = 0
+    errors = 0
+    total = len(undo_records)
+    created_dirs: List[str] = []
+
+    for idx, rec in enumerate(reversed(undo_records), start=1):
+        src = str(rec.get("from") or "")
+        dst = str(rec.get("to") or "")
+        cdir = str(rec.get("created_dir") or "")
+        if cdir:
+            created_dirs.append(cdir)
+
+        if not src or not dst or not os.path.exists(src):
+            errors += 1
+            log(f"[UNDO MISS] {src}")
+            if progress:
+                progress(idx, total)
+            continue
+
+        try:
+            dst_parent = os.path.dirname(dst)
+            if dst_parent:
+                os.makedirs(dst_parent, exist_ok=True)
+            shutil.move(src, dst)
+            reverted += 1
+            log(f"[REVERTED] {os.path.basename(src)} -> {dst}")
+        except Exception as exc:
+            errors += 1
+            log(f"[UNDO ERROR] {os.path.basename(src)}: {exc}")
+
+        if progress:
+            progress(idx, total)
+
+    for d in sorted(set(created_dirs), key=len, reverse=True):
+        try:
+            if os.path.isdir(d) and not os.listdir(d):
+                os.rmdir(d)
+        except OSError:
+            pass
+
+    return {"total": total, "reverted": reverted, "errors": errors}
 
 
 def create_mapping_mockup(output_path: str) -> str:

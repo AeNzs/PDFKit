@@ -4,19 +4,23 @@ import { backendCall } from "../lib/backend";
 import type { UiDictionary } from "../lib/i18n";
 import type { PdfPreviewPageData, SignatureRule } from "../types/app";
 
+import { ToggleSwitch } from "./ToggleSwitch";
+
 interface SignaturePreviewModalProps {
   t: UiDictionary;
   open: boolean;
   pdfSource: string;
-  signatureDir: string;
+  signatureDir?: string;
   rules: SignatureRule[];
   onClose: () => void;
   onApply: (editedRules: SignatureRule[]) => void;
 }
 
+type ResizeCorner = "nw" | "ne" | "sw" | "se";
+
 type DragState =
   | {
-      kind: "move" | "resize";
+      kind: "move" | `resize-${ResizeCorner}`;
       ruleIdx: number;
       startClientX: number;
       startClientY: number;
@@ -27,11 +31,13 @@ type DragState =
     }
   | null;
 
+const round1 = (val: number) => Math.round(val * 10) / 10;
+
 export function SignaturePreviewModal({
   t,
   open,
   pdfSource,
-  signatureDir,
+  signatureDir = "",
   rules,
   onClose,
   onApply,
@@ -44,6 +50,8 @@ export function SignaturePreviewModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [cursorPt, setCursorPt] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [lockAspect, setLockAspect] = useState(true);
+  const [activeDrag, setActiveDrag] = useState<{ kind: string; ruleIdx: number } | null>(null);
   const dragRef = useRef<DragState>(null);
   const canvasBoxRef = useRef<HTMLDivElement>(null);
 
@@ -91,11 +99,37 @@ export function SignaturePreviewModal({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (selectedIdx < 0) return;
+      const tag = (document.activeElement?.tagName || "").toUpperCase();
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+      const step = e.shiftKey ? 5 : 1;
+      let dx = 0;
+      let dy = 0;
+      if (e.key === "ArrowLeft") dx = -step;
+      else if (e.key === "ArrowRight") dx = step;
+      else if (e.key === "ArrowUp") dy = -step;
+      else if (e.key === "ArrowDown") dy = step;
+      if (dx === 0 && dy === 0) return;
+      e.preventDefault();
+      setEditedRules((prev) =>
+        prev.map((rule, idx) =>
+          idx === selectedIdx
+            ? {
+                ...rule,
+                offset_x: round1(Number(rule.offset_x || 0) + dx),
+                offset_y: round1(Number(rule.offset_y || 0) + dy),
+              }
+            : rule
+        )
+      );
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, onClose, selectedIdx]);
 
   useEffect(() => {
     const onPointerMove = (e: PointerEvent) => {
@@ -103,26 +137,55 @@ export function SignaturePreviewModal({
       if (!d) return;
       const dxPt = (e.clientX - d.startClientX) / zoom;
       const dyPt = (e.clientY - d.startClientY) / zoom;
+      const keepRatio = e.shiftKey ? !lockAspect : lockAspect;
+
       setEditedRules((prev) =>
         prev.map((rule, idx) => {
           if (idx !== d.ruleIdx) return rule;
           if (d.kind === "move") {
             return {
               ...rule,
-              offset_x: Math.round((d.origX + dxPt) * 10) / 10,
-              offset_y: Math.round((d.origY + dyPt) * 10) / 10,
+              offset_x: round1(d.origX + dxPt),
+              offset_y: round1(d.origY + dyPt),
             };
           }
+
+          const corner = d.kind.replace("resize-", "") as ResizeCorner;
+          const fromLeft = corner === "nw" || corner === "sw";
+          const fromTop = corner === "nw" || corner === "ne";
+
+          const rawW = Math.max(10, d.origW + (fromLeft ? -dxPt : dxPt));
+          const rawH = Math.max(10, d.origH + (fromTop ? -dyPt : dyPt));
+
+          let newW = rawW;
+          let newH = rawH;
+          if (keepRatio && d.origH > 0) {
+            const ratio = d.origW / d.origH;
+            if (Math.abs(dxPt) >= Math.abs(dyPt)) {
+              newW = rawW;
+              newH = Math.max(10, newW / ratio);
+            } else {
+              newH = rawH;
+              newW = Math.max(10, newH * ratio);
+            }
+          }
+
+          const newX = fromLeft ? d.origX + (d.origW - newW) : d.origX;
+          const newY = fromTop ? d.origY + (d.origH - newH) : d.origY;
+
           return {
             ...rule,
-            width: Math.round(Math.max(10, d.origW + dxPt) * 10) / 10,
-            height: Math.round(Math.max(10, d.origH + dyPt) * 10) / 10,
+            offset_x: round1(newX),
+            offset_y: round1(newY),
+            width: round1(newW),
+            height: round1(newH),
           };
         })
       );
     };
     const onPointerUp = () => {
       dragRef.current = null;
+      setActiveDrag(null);
     };
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
@@ -130,7 +193,7 @@ export function SignaturePreviewModal({
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
     };
-  }, [zoom]);
+  }, [zoom, lockAspect]);
 
   if (!open) return null;
 
@@ -341,18 +404,44 @@ export function SignaturePreviewModal({
                   ) : null
                 )}
 
+                {/* Active guide crosshairs while dragging */}
+                {activeDrag?.kind === "move" && (() => {
+                  const r = computeLiveRect(activeDrag.ruleIdx);
+                  if (!r) return null;
+                  return (
+                    <>
+                      <div
+                        className="absolute inset-x-0 border-t border-dashed border-[#0284C7]/60 pointer-events-none z-10"
+                        style={{ top: r.y * zoom }}
+                      />
+                      <div
+                        className="absolute inset-y-0 border-l border-dashed border-[#0284C7]/60 pointer-events-none z-10"
+                        style={{ left: r.x * zoom }}
+                      />
+                    </>
+                  );
+                })()}
+
                 {/* Draggable/resizable signature boxes */}
                 {editedRules.map((rule, idx) => {
                   const rect = computeLiveRect(idx);
                   if (!rect) return null;
                   const isSel = idx === selectedIdx;
+                  const isBeingDragged = activeDrag?.ruleIdx === idx;
                   const sigSrc = pageData.sig_images[rule.image];
+                  const cornerHandles: { key: ResizeCorner; posClass: string; cursorClass: string }[] = [
+                    { key: "nw", posClass: "-left-1.5 -top-1.5", cursorClass: "cursor-nwse-resize" },
+                    { key: "ne", posClass: "-right-1.5 -top-1.5", cursorClass: "cursor-nesw-resize" },
+                    { key: "sw", posClass: "-left-1.5 -bottom-1.5", cursorClass: "cursor-nesw-resize" },
+                    { key: "se", posClass: "-right-1.5 -bottom-1.5", cursorClass: "cursor-nwse-resize" },
+                  ];
                   return (
                     <div
                       key={`sig-${idx}`}
                       onPointerDown={(e) => {
                         e.stopPropagation();
                         setSelectedIdx(idx);
+                        setActiveDrag({ kind: "move", ruleIdx: idx });
                         dragRef.current = {
                           kind: "move",
                           ruleIdx: idx,
@@ -376,6 +465,12 @@ export function SignaturePreviewModal({
                         height: rect.height * zoom,
                       }}
                     >
+                      {isBeingDragged && (
+                        <div className="absolute left-0 -top-6 px-1.5 py-0.5 rounded bg-[#0F172A] text-[#F1F8FA] text-[10px] font-mono font-semibold whitespace-nowrap pointer-events-none shadow">
+                          X:{rule.offset_x} Y:{rule.offset_y} · {Math.round(rect.width)}×{Math.round(rect.height)}
+                        </div>
+                      )}
+
                       {sigSrc ? (
                         <img
                           src={sigSrc}
@@ -399,25 +494,29 @@ export function SignaturePreviewModal({
                         #{idx + 1} {rule.image || "TTD"}
                       </div>
 
-                      {isSel && (
-                        <div
-                          onPointerDown={(e) => {
-                            e.stopPropagation();
-                            dragRef.current = {
-                              kind: "resize",
-                              ruleIdx: idx,
-                              startClientX: e.clientX,
-                              startClientY: e.clientY,
-                              origX: Number(rule.offset_x || 0),
-                              origY: Number(rule.offset_y || 0),
-                              origW: Number(rule.width || 60),
-                              origH: Number(rule.height || 43),
-                            };
-                          }}
-                          title="Resize"
-                          className="absolute -right-1.5 -bottom-1.5 w-3.5 h-3.5 rounded-sm bg-[#0284C7] border border-white cursor-nwse-resize"
-                        />
-                      )}
+                      {isSel &&
+                        cornerHandles.map((ch) => (
+                          <div
+                            key={ch.key}
+                            onPointerDown={(e) => {
+                              e.stopPropagation();
+                              const dragKind = `resize-${ch.key}` as const;
+                              setActiveDrag({ kind: dragKind, ruleIdx: idx });
+                              dragRef.current = {
+                                kind: dragKind,
+                                ruleIdx: idx,
+                                startClientX: e.clientX,
+                                startClientY: e.clientY,
+                                origX: Number(rule.offset_x || 0),
+                                origY: Number(rule.offset_y || 0),
+                                origW: Number(rule.width || 60),
+                                origH: Number(rule.height || 43),
+                              };
+                            }}
+                            title="Resize"
+                            className={`absolute ${ch.posClass} w-3 h-3 rounded-sm bg-[#0284C7] border border-white ${ch.cursorClass}`}
+                          />
+                        ))}
                     </div>
                   );
                 })}
@@ -532,6 +631,17 @@ export function SignaturePreviewModal({
                       className="w-full px-2.5 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] text-xs font-mono"
                     />
                   </label>
+                </div>
+
+                <div className="pt-1 space-y-2">
+                  <ToggleSwitch
+                    checked={lockAspect}
+                    onChange={setLockAspect}
+                    label={t.previewLockAspect}
+                  />
+                  <p className="text-[10.5px] text-[#475569] dark:text-[#94B4BC] leading-snug">
+                    {t.previewNudgeHint}
+                  </p>
                 </div>
               </div>
             )}

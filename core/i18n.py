@@ -13,7 +13,7 @@ LANGUAGE_LABELS: Dict[str, str] = {
 
 TRANSLATIONS: Dict[str, Dict[str, str]] = {
     "id": {
-        "app_title": "PDF整理工具",
+        "app_title": "Waresuite",
         "app_subtitle": "Utilitas PDF, Pindah File, dan Daftar Dokumen",
         "watermark": WATERMARK_TEXT,
         "nav_section": "MODUL KERJA",
@@ -288,7 +288,7 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "logic_msg_reset_confirm": "Kembalikan patokan regex dan daftar jalur sumber ke bawaan awal?",
     },
     "zh": {
-        "app_title": "PDF整理工具",
+        "app_title": "仓套件",
         "app_subtitle": "PDF 拆分签名、批量移动文件与目录清单工具",
         "watermark": WATERMARK_TEXT,
         "nav_section": "功能模块",
@@ -563,7 +563,7 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "logic_msg_reset_confirm": "确定将基准正则和源文件夹规则恢复为默认值吗？",
     },
     "en": {
-        "app_title": "PDF整理工具",
+        "app_title": "Waresuite",
         "app_subtitle": "PDF Split & Sign, Excel File Mover, and Directory List Tools",
         "watermark": WATERMARK_TEXT,
         "nav_section": "WORKFLOWS",

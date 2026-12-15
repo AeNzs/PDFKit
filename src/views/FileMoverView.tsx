@@ -1,33 +1,39 @@
-import { useEffect, useState } from "react";
-import {
-  Download,
-  Eye,
-  FolderOpen,
-  Play,
-  Search,
-  Table2,
-} from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Eye, FolderOpen, Play, RotateCcw, Table2 } from "lucide-react";
 import { AccordionCard } from "../components/AccordionCard";
 import { DropZoneInput } from "../components/DropZoneInput";
 import {
+  makeRowId,
+  PasteMappingTable,
+  type PasteColumnDef,
+} from "../components/PasteMappingTable";
+import {
   backendCall,
   isTauriRuntime,
-  saveFileDialog,
+  pickFileDialog,
   subscribeLogEvents,
   subscribeProgressEvents,
 } from "../lib/backend";
-import type { UiDictionary } from "../lib/i18n";
-import type { MoveEntry } from "../types/app";
+import { fmt, type UiDictionary } from "../lib/i18n";
+import { usePersistedPath } from "../lib/recentPaths";
+import type { MoveEntry, MoveMappingRow, UndoMoveRecord } from "../types/app";
 
 interface FileMoverViewProps {
   t: UiDictionary;
-  watermark: string;
 }
 
-export function FileMoverView({ t, watermark }: FileMoverViewProps) {
-  const [rootDir, setRootDir] = useState("");
-  const [mappingPath, setMappingPath] = useState("");
+const createEmptyMoveRow = (): MoveMappingRow => ({
+  id: makeRowId(),
+  item_name: "",
+  folder_name: "",
+  item_type: "auto",
+});
+
+export function FileMoverView({ t }: FileMoverViewProps) {
+  const [rootDir, setRootDir] = usePersistedPath("mover_root");
+  const [rows, setRows] = useState<MoveMappingRow[]>([createEmptyMoveRow()]);
   const [entries, setEntries] = useState<MoveEntry[]>([]);
+  const [lastUndo, setLastUndo] = useState<UndoMoveRecord[]>([]);
   const [outputOpen, setOutputOpen] = useState(false);
 
   const [running, setRunning] = useState(false);
@@ -42,11 +48,13 @@ export function FileMoverView({ t, watermark }: FileMoverViewProps) {
     let unLog: (() => void) | undefined;
     let unProg: (() => void) | undefined;
     subscribeLogEvents((p) => {
+      if (p.channel && p.channel !== "file_mover") return;
       setLogs((prev) => [...prev, p.line]);
     }).then((fn) => {
       unLog = fn;
     });
     subscribeProgressEvents((p) => {
+      if (p.channel && p.channel !== "file_mover") return;
       if (p.total > 0) setProgress(Math.round((p.current * 100) / p.total));
     }).then((fn) => {
       unProg = fn;
@@ -57,47 +65,61 @@ export function FileMoverView({ t, watermark }: FileMoverViewProps) {
     };
   }, []);
 
-  const handleAutoFind = async () => {
+  const payloadRows = useMemo(
+    () =>
+      rows
+        .filter((r) => r.item_name.trim() !== "")
+        .map((r) => ({
+          item_name: r.item_name.trim(),
+          folder_name: r.folder_name.trim(),
+          item_type: r.item_type || "auto",
+        })),
+    [rows]
+  );
+
+  // Silent disk auto-detection so each pasted row immediately displays File/Folder/Missing badge
+  useEffect(() => {
+    if (!isTauriRuntime() || !rootDir.trim() || payloadRows.length === 0) {
+      setEntries([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      backendCall<{ entries: MoveEntry[] }>("mover.preview", {
+        root_dir: rootDir,
+        rows: payloadRows,
+      })
+        .then((res) => setEntries(res.entries || []))
+        .catch(() => {});
+    }, 380);
+    return () => clearTimeout(timer);
+  }, [rootDir, payloadRows]);
+
+  const handleImportExcel = async () => {
+    const excel = await pickFileDialog(t.lblMappingExcel, ["xlsx", "xlsm"]);
+    if (!excel) return;
     try {
-      const res = await backendCall<{ found: string | null; root_dir: string }>("mover.find_excel", {
-        start_folder: rootDir,
-      });
-      if (!res.found) {
-        setStatus({ kind: "error", text: "mapping.xlsx not found." });
-        setOutputOpen(true);
-        return;
-      }
-      setMappingPath(res.found);
-      if (res.root_dir) setRootDir(res.root_dir);
-      await handlePreview(res.root_dir || rootDir, res.found);
+      const res = await backendCall<{
+        rows: { item_name: string; folder_name: string; item_type: "auto" | "file" | "folder" }[];
+      }>("mover.import_excel", { excel_path: excel });
+      const loaded = (res.rows || []).map((r) => ({
+        id: makeRowId(),
+        item_name: r.item_name || "",
+        folder_name: r.folder_name || "",
+        item_type: r.item_type || "auto",
+      }));
+      setRows(loaded.length > 0 ? loaded : [createEmptyMoveRow()]);
     } catch (err) {
       setStatus({ kind: "error", text: err instanceof Error ? err.message : String(err) });
       setOutputOpen(true);
     }
   };
 
-  const handleDownloadMockup = async () => {
-    const defaultName = rootDir ? `${rootDir}\\mapping_mockup.xlsx` : "mapping_mockup.xlsx";
-    const savePath = await saveFileDialog(t.btnDownloadMockup, defaultName, ["xlsx"]);
-    if (!savePath) return;
-    try {
-      const res = await backendCall<{ path: string }>("mover.create_mockup", {
-        output_path: savePath,
-      });
-      setStatus({ kind: "done", text: `${t.stateDone} -> ${res.path}` });
-      setOutputOpen(true);
-    } catch (err) {
-      setStatus({ kind: "error", text: err instanceof Error ? err.message : String(err) });
-      setOutputOpen(true);
-    }
-  };
-
-  const handlePreview = async (rDir = rootDir, mPath = mappingPath) => {
+  const handlePreview = useCallback(async () => {
     setOutputOpen(true);
     try {
       const res = await backendCall<{ entries: MoveEntry[] }>("mover.preview", {
-        root_dir: rDir,
-        mapping_path: mPath,
+        root_dir: rootDir,
+        rows: payloadRows,
       });
       setEntries(res.entries || []);
       setStatus({ kind: "idle", text: `${t.stateIdle} (${res.entries?.length || 0})` });
@@ -106,21 +128,25 @@ export function FileMoverView({ t, watermark }: FileMoverViewProps) {
       setStatus({ kind: "error", text: err instanceof Error ? err.message : String(err) });
       return null;
     }
-  };
+  }, [rootDir, payloadRows, t.stateIdle]);
 
   const handleMove = async () => {
     const loaded = await handlePreview();
-    if (!loaded) return;
+    if (!loaded || loaded.length === 0) return;
     setRunning(true);
     setLogs([]);
     setProgress(0);
     setStatus({ kind: "running", text: t.stateRunning });
     try {
-      const res = await backendCall<{ summary: Record<string, number>; entries: MoveEntry[] }>(
-        "mover.execute",
-        { entries: loaded }
-      );
+      const res = await backendCall<{
+        summary: Record<string, number>;
+        entries: MoveEntry[];
+        undo_records: UndoMoveRecord[];
+      }>("mover.execute", { entries: loaded });
       setEntries(res.entries || []);
+      if (res.undo_records && res.undo_records.length > 0) {
+        setLastUndo(res.undo_records);
+      }
       setProgress(100);
       setStatus({
         kind: "done",
@@ -132,6 +158,40 @@ export function FileMoverView({ t, watermark }: FileMoverViewProps) {
       setRunning(false);
     }
   };
+
+  const handleUndo = async () => {
+    if (lastUndo.length === 0) return;
+    setOutputOpen(true);
+    setRunning(true);
+    setProgress(0);
+    setStatus({ kind: "running", text: t.stateRunning });
+    try {
+      const res = await backendCall<{ summary: Record<string, number> }>("mover.undo", {
+        undo_records: lastUndo,
+      });
+      setLastUndo([]);
+      setProgress(100);
+      setStatus({
+        kind: "done",
+        text: fmt(t.moverUndoDone, {
+          reverted: res.summary.reverted ?? 0,
+          errors: res.summary.errors ?? 0,
+        }),
+      });
+    } catch (err) {
+      setStatus({ kind: "error", text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const entryByRow = useMemo(() => {
+    const map = new Map<string, MoveEntry>();
+    for (const e of entries) {
+      map.set(`${e.item_name.toLowerCase()}::${e.folder_name.toLowerCase()}`, e);
+    }
+    return map;
+  }, [entries]);
 
   const totalCount = entries.length;
   const movedCount = entries.filter((e) => e.status === "moved").length;
@@ -145,6 +205,31 @@ export function FileMoverView({ t, watermark }: FileMoverViewProps) {
     return t.moverStReady;
   };
 
+  const columns: PasteColumnDef<MoveMappingRow>[] = [
+    {
+      key: "item_name",
+      label: t.moverColItem,
+      placeholder: "PO-AMI-N-26036-005.pdf",
+      mono: true,
+    },
+    {
+      key: "folder_name",
+      label: t.moverColDest,
+      placeholder: "PJI-AMI-10月物资结算开票资料",
+    },
+    {
+      key: "item_type",
+      label: t.moverColType,
+      type: "select",
+      widthClass: "w-36",
+      options: [
+        { value: "auto", label: t.moverTypeAuto },
+        { value: "file", label: t.moverTypeFile },
+        { value: "folder", label: t.moverTypeFolder },
+      ],
+    },
+  ];
+
   return (
     <div className="space-y-4">
       <div>
@@ -156,50 +241,63 @@ export function FileMoverView({ t, watermark }: FileMoverViewProps) {
 
       {/* Primary Form Card */}
       <section className="rounded-2xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-white dark:bg-[#111A1E] p-4 shadow-xs space-y-3.5">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-          <DropZoneInput
-            label={t.lblRootFolder}
-            value={rootDir}
-            onChange={setRootDir}
-            mode="dir"
-            placeholder={t.dropHintFolder}
-            dialogTitle={t.lblRootFolder}
-            browseLabel={t.btnBrowse}
-          />
-          <DropZoneInput
-            label={t.lblMappingExcel}
-            value={mappingPath}
-            onChange={setMappingPath}
-            mode="file"
-            placeholder={t.dropHintFile}
-            extensions={["xlsx", "xlsm"]}
-            dialogTitle={t.lblMappingExcel}
-            browseLabel={t.btnBrowse}
-          />
-        </div>
+        <DropZoneInput
+          label={t.lblRootFolder}
+          value={rootDir}
+          onChange={setRootDir}
+          mode="dir"
+          placeholder={t.dropHintFolder}
+          dialogTitle={t.lblRootFolder}
+          browseLabel={t.btnBrowse}
+          historyKey="mover_root"
+          recentLabel={t.recentPathsTitle}
+        />
+
+        <PasteMappingTable<MoveMappingRow>
+          t={t}
+          title={t.moverMappingTitle}
+          columns={columns}
+          rows={rows}
+          onChange={setRows}
+          createEmptyRow={createEmptyMoveRow}
+          disabled={running}
+          onImportExcel={() => void handleImportExcel()}
+          renderRowBadge={(r) => {
+            if (!r.item_name.trim() || !rootDir.trim()) return null;
+            const match = entryByRow.get(
+              `${r.item_name.trim().toLowerCase()}::${r.folder_name.trim().toLowerCase()}`
+            );
+            if (!match) return null;
+            if (match.status === "moved") {
+              return (
+                <span className="px-2 py-0.5 rounded-lg text-[10.5px] font-semibold bg-[#B6F2D1] text-[#064E3B]">
+                  {t.moverStMoved}
+                </span>
+              );
+            }
+            if (!match.exists || match.status === "missing") {
+              return (
+                <span className="px-2 py-0.5 rounded-lg text-[10.5px] font-semibold bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200">
+                  {t.moverStMissing}
+                </span>
+              );
+            }
+            return (
+              <span
+                className={`px-2 py-0.5 rounded-lg text-[10.5px] font-semibold ${
+                  match.item_type === "folder"
+                    ? "bg-[#B3EBF2] text-[#0F172A] dark:bg-[#163038] dark:text-[#85D1DB]"
+                    : "bg-[#B6F2D1]/80 text-[#064E3B] dark:bg-[#10382C] dark:text-[#B6F2D1]"
+                }`}
+              >
+                {match.item_type === "folder" ? t.moverTypeFolder : t.moverTypeFile}
+              </span>
+            );
+          }}
+        />
 
         <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#1E2D33] flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={running}
-              onClick={handleAutoFind}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30]"
-            >
-              <Search className="w-3.5 h-3.5" />
-              <span>{t.btnAutoFind}</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={running}
-              onClick={handleDownloadMockup}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30]"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>{t.btnDownloadMockup}</span>
-            </button>
-
             <button
               type="button"
               disabled={!rootDir.trim()}
@@ -209,6 +307,20 @@ export function FileMoverView({ t, watermark }: FileMoverViewProps) {
               <FolderOpen className="w-3.5 h-3.5" />
               <span>{t.btnOpenFolder}</span>
             </button>
+
+            {lastUndo.length > 0 && (
+              <button
+                type="button"
+                disabled={running}
+                onClick={() => void handleUndo()}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 disabled:opacity-40"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>
+                  {t.moverBtnUndo} ({lastUndo.length})
+                </span>
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -225,7 +337,7 @@ export function FileMoverView({ t, watermark }: FileMoverViewProps) {
             <button
               type="button"
               disabled={running}
-              onClick={handleMove}
+              onClick={() => void handleMove()}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#85D1DB] text-[#0F172A] hover:brightness-95 disabled:opacity-50 transition-all duration-200 ease-out dark:shadow-[0_0_16px_rgba(133,209,219,0.22)]"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
@@ -342,10 +454,6 @@ export function FileMoverView({ t, watermark }: FileMoverViewProps) {
               {logs.join("\n")}
             </pre>
           )}
-
-          <div className="pointer-events-none select-none text-right text-xs italic font-semibold text-[#0F172A]/10 dark:text-[#F1F8FA]/10">
-            {watermark}
-          </div>
         </div>
       </AccordionCard>
     </div>

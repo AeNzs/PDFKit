@@ -1,6 +1,139 @@
 export type LanguageCode = "id" | "zh" | "en";
 export type ThemeMode = "light" | "dark";
-export type ModuleId = "pdf_sign" | "file_mover" | "list_export" | "logic_mapper";
+export type ToolId =
+  | "home"
+  | "pdf_sign"
+  | "excel_to_pdf"
+  | "file_mover"
+  | "logic_mapper"
+  | "folder_merger"
+  | "list_export"
+  | "bulk_rename"
+  | "contract_extractor";
+export type OpenableToolId = Exclude<ToolId, "home">;
+export type ModuleId = OpenableToolId;
+export type NavGroupId = "pdf_tools" | "file_organizer" | "file_utilities";
+
+export interface SplitMappingRow {
+  id: string;
+  keyword: string;
+  filename: string;
+}
+
+export interface MoveMappingRow {
+  id: string;
+  item_name: string;
+  folder_name: string;
+  item_type: "auto" | "file" | "folder";
+}
+
+export interface RenameMappingRow {
+  id: string;
+  old_name: string;
+  new_name: string;
+}
+
+export interface RenameEntry {
+  row: number;
+  old_name: string;
+  new_name: string;
+  matched_path: string;
+  rel_dir: string;
+  target_path: string;
+  resolved_old_name: string;
+  resolved_new_name: string;
+  status: string;
+  error_message: string;
+}
+
+export interface UndoRenameRecord {
+  from: string;
+  to: string;
+}
+
+export interface MergeExtensionStat {
+  ext: string;
+  count: number;
+}
+
+export interface MergeFolderStat {
+  path: string;
+  name: string;
+  exists: boolean;
+  file_count: number;
+}
+
+export interface MergeScanResult {
+  extensions: MergeExtensionStat[];
+  folder_stats: MergeFolderStat[];
+  total_files: number;
+}
+
+export interface MergeFileEntry {
+  source_folder: string;
+  source_path: string;
+  rel_path: string;
+  file_name: string;
+  extension: string;
+  size_bytes: number;
+  dest_name: string;
+  dest_path: string;
+  status: string;
+  error_message: string;
+}
+
+export interface ExcelPaperPreset {
+  id: string;
+  name: string;
+  width_mm: number;
+  height_mm: number;
+}
+
+export interface CustomPaperLayout {
+  id: string;
+  name: string;
+  width_mm: number;
+  height_mm: number;
+  orientation: "portrait" | "landscape";
+  margin_preset: "normal" | "narrow" | "wide" | "custom";
+  margin_top_mm: number;
+  margin_bottom_mm: number;
+  margin_left_mm: number;
+  margin_right_mm: number;
+  fit_mode: "fit_cols" | "fit_page" | "actual" | "custom_scale";
+  scale_percent: number;
+  center_h: boolean;
+  center_v: boolean;
+  gridlines: boolean;
+}
+
+export interface ExcelPdfOptions {
+  paper_id: string;
+  orientation: "portrait" | "landscape";
+  margin_preset: "normal" | "narrow" | "wide" | "custom";
+  margin_top_mm: number;
+  margin_bottom_mm: number;
+  margin_left_mm: number;
+  margin_right_mm: number;
+  fit_mode: "fit_cols" | "fit_page" | "actual" | "custom_scale";
+  scale_percent: number;
+  center_h: boolean;
+  center_v: boolean;
+  gridlines: boolean;
+  sheet_mode: "all" | "active" | "selected";
+  selected_sheets: string[];
+}
+
+export interface ExcelPreviewPageData {
+  file_name: string;
+  page_index: number;
+  page_count: number;
+  page_width_mm: number;
+  page_height_mm: number;
+  zoom: number;
+  engine_label: string;
+  image_data_url: string;
+}
 
 export interface AppInfo {
   version: string;
@@ -21,6 +154,13 @@ export interface SignatureRule {
   width: number;
   height: number;
   page: string;
+}
+
+export interface StoredSignature {
+  name: string;
+  path: string;
+  size_bytes: number;
+  data_url: string;
 }
 
 export interface PdfOverlayRect {
@@ -123,4 +263,139 @@ export interface ReleaseInfo {
   asset_name: string;
   asset_size: number;
   has_update: boolean;
+}
+
+export type ContractFieldSourceType =
+  | "table_col"
+  | "doc_field"
+  | "filename_regex"
+  | "filename";
+
+export interface ContractFieldRule {
+  id: string;
+  label: string;
+  enabled: boolean;
+  required: boolean;
+  source_type: ContractFieldSourceType;
+  keywords: string[];
+  pattern: string;
+  default_value: string;
+}
+
+export interface ContractExtractorConfig {
+  header_detect_keywords: string[];
+  row_number_keywords: string[];
+  stop_keywords: string[];
+  dedup_enabled: boolean;
+  dedup_field_label: string;
+  dedup_keep: "first" | "last";
+  scan_subfolders: boolean;
+  all_sheets: boolean;
+  flatten_newlines: boolean;
+  exclude_prefixes: string[];
+  output_filename: string;
+  fields: ContractFieldRule[];
+}
+
+export interface ContractFileLog {
+  time: string;
+  file: string;
+  status: "SUKSES" | "WARNING" | "ERROR" | string;
+  item_count: number;
+  error_message: string;
+}
+
+export interface ContractExtractSummary {
+  total_files: number;
+  success_files: number;
+  warning_files: number;
+  error_files: number;
+  raw_items: number;
+  final_items: number;
+  duplicates_removed: number;
+}
+
+export interface ContractExtractResult {
+  columns: string[];
+  rows: Record<string, string>[];
+  logs: ContractFileLog[];
+  summary: ContractExtractSummary;
+  output_path: string | null;
+}
+
+export interface ContractSampleHeaderInfo {
+  col_index: number;
+  col_letter: string;
+  text: string;
+}
+
+export interface ContractSampleInspectResult {
+  ok: boolean;
+  file_name: string;
+  sheet_name: string;
+  sheet_names: string[];
+  header_row: number | null;
+  detected_headers: ContractSampleHeaderInfo[];
+  top_lines: string[];
+}
+
+export interface UndoMoveRecord {
+  from: string;
+  to: string;
+  item_type?: string;
+  created_dir?: string;
+}
+
+export interface UndoLogicRecord {
+  action: "move" | "copy" | string;
+  from: string;
+  to?: string;
+  created_dir?: string;
+}
+
+export interface RenamePatternRules {
+  find_text: string;
+  replace_text: string;
+  case_sensitive: boolean;
+  prefix: string;
+  suffix: string;
+  case_mode: "none" | "upper" | "lower" | "title";
+  numbering_enabled: boolean;
+  numbering_position: "prefix" | "suffix";
+  numbering_start: number;
+  numbering_pad: number;
+  numbering_sep: string;
+  filter_ext: string;
+}
+
+export interface AuditDocRule {
+  label: string;
+  keywords: string[];
+  extensions: string[];
+  exclude_keywords: string[];
+}
+
+export interface AuditDocCheck {
+  found: boolean;
+  matches: string[];
+}
+
+export interface AuditFolderRow {
+  folder_name: string;
+  folder_path: string;
+  file_count: number;
+  status: "complete" | "incomplete" | string;
+  checks: Record<string, AuditDocCheck>;
+  missing_docs: string[];
+}
+
+export interface AuditCompletenessResult {
+  required_docs: string[];
+  rules?: AuditDocRule[];
+  folders: AuditFolderRow[];
+  summary: {
+    total_folders: number;
+    complete_folders: number;
+    incomplete_folders: number;
+  };
 }

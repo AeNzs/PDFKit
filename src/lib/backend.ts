@@ -54,6 +54,35 @@ export async function pickFolderDialog(
   return typeof selected === "string" ? selected : null;
 }
 
+export async function pickMultipleFoldersDialog(
+  title: string,
+  defaultPath?: string
+): Promise<string[]> {
+  if (!isTauriRuntime()) return [];
+  const selected = await open({
+    title,
+    multiple: true,
+    directory: true,
+    defaultPath: defaultPath || undefined,
+  });
+  if (Array.isArray(selected)) return selected;
+  if (typeof selected === "string" && selected) return [selected];
+  return [];
+}
+
+export async function pickMultipleImagesDialog(title: string): Promise<string[]> {
+  if (!isTauriRuntime()) return [];
+  const selected = await open({
+    title,
+    multiple: true,
+    directory: false,
+    filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "bmp"] }],
+  });
+  if (Array.isArray(selected)) return selected;
+  if (typeof selected === "string" && selected) return [selected];
+  return [];
+}
+
 export async function saveFileDialog(
   title: string,
   defaultPath: string,
@@ -71,17 +100,20 @@ export async function saveFileDialog(
 }
 
 export async function subscribeLogEvents(
-  handler: (payload: { jobId: number; line: string }) => void
+  handler: (payload: { jobId: number; channel?: string; line: string }) => void
 ): Promise<UnlistenFn> {
   if (!isTauriRuntime()) return () => {};
-  return listen<{ jobId: number; line: string }>("backend-log", (e) => handler(e.payload));
+  return listen<{ jobId: number; channel?: string; line: string }>("backend-log", (e) =>
+    handler(e.payload)
+  );
 }
 
 export async function subscribeProgressEvents(
-  handler: (payload: { jobId: number; current: number; total: number }) => void
+  handler: (payload: { jobId: number; channel?: string; current: number; total: number }) => void
 ): Promise<UnlistenFn> {
   if (!isTauriRuntime()) return () => {};
-  return listen<{ jobId: number; current: number; total: number }>("backend-progress", (e) =>
-    handler(e.payload)
+  return listen<{ jobId: number; channel?: string; current: number; total: number }>(
+    "backend-progress",
+    (e) => handler(e.payload)
   );
 }

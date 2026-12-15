@@ -51,7 +51,7 @@ export function AccordionCard({
             {title}
           </span>
           {badge !== undefined && badge !== "" && (
-            <span className="px-2 py-0.5 rounded-xl text-[11px] font-semibold bg-[#B3EBF2] text-[#0F172A] dark:bg-[#18333B] dark:text-[#85D1DB]">
+            <span className="shrink-0 whitespace-nowrap px-2 py-0.5 rounded-xl text-[11px] font-semibold bg-[#B3EBF2] text-[#0F172A] dark:bg-[#18333B] dark:text-[#85D1DB]">
               {badge}
             </span>
           )}

@@ -15,15 +15,57 @@ ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT_DIR not in sys.path:
     sys.path.insert(0, ROOT_DIR)
 
+from core.bulk_renamer import (
+    RenameEntry,
+    execute_bulk_rename,
+    preview_bulk_rename,
+    preview_bulk_rename_pattern,
+    undo_bulk_rename,
+)
+from core.excel_to_pdf import (
+    STANDARD_PAPERS,
+    convert_excel_files_to_pdf,
+    detect_excel_engine,
+    inspect_excel_source,
+    load_custom_layouts,
+    render_excel_preview,
+    save_custom_layouts,
+)
+from core.contract_extractor import (
+    export_contract_excel,
+    inspect_sample_file as inspect_contract_sample,
+    load_config as load_contract_config,
+    preview_contract_folder,
+    reset_config as reset_contract_config,
+    save_config as save_contract_config,
+)
 from core.file_mover import (
     MoveEntry,
+    build_move_entries_from_rows,
     create_mapping_mockup,
     execute_file_moves,
     find_mapping_excel,
     load_move_entries,
+    read_mapping_excel_rows,
+    undo_file_moves,
+)
+from core.folder_merger import (
+    MergeFileEntry,
+    execute_folder_merge,
+    list_immediate_subfolders,
+    preview_folder_merge,
+    scan_merge_sources,
 )
 from core.i18n import WATERMARK_TEXT
-from core.list_exporter import preview_exports, write_exports
+from core.list_exporter import (
+    audit_folder_completeness,
+    load_audit_rules,
+    preview_exports,
+    save_audit_rules,
+    write_audit_txt,
+    write_excel_exports,
+    write_exports,
+)
 from core.logic_mapper import (
     DEFAULT_LOGIC_CONFIG_PATH,
     LogicMatchEntry,
@@ -35,14 +77,20 @@ from core.logic_mapper import (
     execute_logic_mapping,
     load_logic_config,
     save_logic_config,
+    undo_logic_mapping,
 )
 from core.pdf_sign import (
     DEFAULT_CONFIG_PATH,
     DEFAULT_SETTINGS_PATH,
+    DEFAULT_SIGNATURES_DIR,
     clone_default_rules,
     collect_input_pdfs,
+    delete_stored_signature,
+    import_signature_files,
+    list_stored_signatures,
     load_pdf_sign_settings,
     load_rules,
+    load_split_excel,
     render_pdf_preview_page,
     run_sign_only,
     run_split_and_sign,
@@ -65,7 +113,16 @@ _CANCEL_LOCK = threading.Lock()
 ASYNC_METHODS = {
     "pdf.run",
     "mover.execute",
+    "mover.undo",
     "logic.execute",
+    "logic.undo",
+    "rename.execute",
+    "rename.undo",
+    "merger.execute",
+    "excel_pdf.preview",
+    "excel_pdf.convert",
+    "contract.preview",
+    "contract.export",
     "updater.check",
     "updater.download_and_launch",
 }
@@ -78,16 +135,21 @@ def emit(payload: Dict[str, Any]) -> None:
         sys.stdout.flush()
 
 
-def _make_logger(job_id: int):
+def _make_logger(job_id: int, channel: str = ""):
     def _log(msg: str) -> None:
-        emit({"event": "log", "data": {"jobId": job_id, "line": str(msg)}})
+        emit({"event": "log", "data": {"jobId": job_id, "channel": channel, "line": str(msg)}})
 
     return _log
 
 
-def _make_progress(job_id: int):
+def _make_progress(job_id: int, channel: str = ""):
     def _progress(current: int, total: int) -> None:
-        emit({"event": "progress", "data": {"jobId": job_id, "current": current, "total": total}})
+        emit(
+            {
+                "event": "progress",
+                "data": {"jobId": job_id, "channel": channel, "current": current, "total": total},
+            }
+        )
 
     return _progress
 
@@ -116,6 +178,36 @@ def _logic_entry_from_dict(d: Dict[str, Any]) -> LogicMatchEntry:
         conflict=str(d.get("conflict", "skip")),
         source_path=str(d.get("source_path", "")),
         file_name=str(d.get("file_name", "")),
+        status=str(d.get("status", "ready")),
+        error_message=str(d.get("error_message", "")),
+    )
+
+
+def _rename_entry_from_dict(d: Dict[str, Any]) -> RenameEntry:
+    return RenameEntry(
+        row=int(d.get("row", 0)),
+        old_name=str(d.get("old_name", "")),
+        new_name=str(d.get("new_name", "")),
+        matched_path=str(d.get("matched_path", "")),
+        rel_dir=str(d.get("rel_dir", "")),
+        target_path=str(d.get("target_path", "")),
+        resolved_old_name=str(d.get("resolved_old_name", "")),
+        resolved_new_name=str(d.get("resolved_new_name", "")),
+        status=str(d.get("status", "ready")),
+        error_message=str(d.get("error_message", "")),
+    )
+
+
+def _merge_entry_from_dict(d: Dict[str, Any]) -> MergeFileEntry:
+    return MergeFileEntry(
+        source_folder=str(d.get("source_folder", "")),
+        source_path=str(d.get("source_path", "")),
+        rel_path=str(d.get("rel_path", "")),
+        file_name=str(d.get("file_name", "")),
+        extension=str(d.get("extension", "")),
+        size_bytes=int(d.get("size_bytes", 0)),
+        dest_name=str(d.get("dest_name", "")),
+        dest_path=str(d.get("dest_path", "")),
         status=str(d.get("status", "ready")),
         error_message=str(d.get("error_message", "")),
     )
@@ -152,14 +244,34 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
             "is_file": bool(target and os.path.isfile(target)),
         }
 
+    if method == "fs.list_subfolders":
+        parent_dir = str(params.get("parent_dir") or "").strip()
+        return {"folders": list_immediate_subfolders(parent_dir)}
+
     # ---- Module 01: PDF Split & Sign ----
     if method == "pdf.load_state":
         return {
             "rules": load_rules(),
             "settings": load_pdf_sign_settings(),
+            "signatures": list_stored_signatures(),
+            "signatures_dir": DEFAULT_SIGNATURES_DIR,
             "config_path": DEFAULT_CONFIG_PATH,
             "settings_path": DEFAULT_SETTINGS_PATH,
         }
+
+    if method == "pdf.list_signatures":
+        return {
+            "signatures": list_stored_signatures(),
+            "signatures_dir": DEFAULT_SIGNATURES_DIR,
+        }
+
+    if method == "pdf.import_signatures":
+        paths = [str(p) for p in (params.get("paths") or [])]
+        return import_signature_files(paths)
+
+    if method == "pdf.delete_signature":
+        name = str(params.get("name") or "")
+        return {"signatures": delete_stored_signature(name)}
 
     if method == "pdf.save_rules":
         rules = params.get("rules") or []
@@ -198,31 +310,47 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
             page_index=int(params.get("page_index", 0)),
             zoom=float(params.get("zoom", 1.25)),
             rules=list(params.get("rules") or []),
-            signature_dir=str(params.get("signature_dir") or ""),
+            signature_dir=str(params.get("signature_dir") or DEFAULT_SIGNATURES_DIR),
         )
+
+    if method == "pdf.parse_excel":
+        excel_path = str(params.get("excel_path") or "").strip()
+        if not excel_path or not os.path.isfile(excel_path):
+            raise FileNotFoundError("Selected Excel file not found.")
+        items = load_split_excel(excel_path)
+        return {
+            "rows": [
+                {"keyword": item["keyword"], "filename": item["filename"]}
+                for item in items
+            ]
+        }
 
     if method == "pdf.run":
         pdf_source = str(params.get("pdf_source") or "").strip()
         excel_path = str(params.get("excel_path") or "").strip()
+        split_rows = params.get("split_rows")
+        has_table_rows = isinstance(split_rows, list) and any(
+            str(r.get("keyword") or "").strip() and str(r.get("filename") or "").strip()
+            for r in split_rows
+            if isinstance(r, dict)
+        )
         output_dir = str(params.get("output_dir") or "").strip()
-        signature_dir = str(params.get("signature_dir") or "").strip()
+        signature_dir = str(params.get("signature_dir") or "").strip() or DEFAULT_SIGNATURES_DIR
         sign_only = bool(params.get("sign_only", False))
         rules = [dict(r) for r in (params.get("rules") or []) if r.get("enabled", True)]
 
         if not collect_input_pdfs(pdf_source):
             raise ValueError("No .pdf files found in the selected source.")
-        if not sign_only and (not excel_path or not os.path.isfile(excel_path)):
-            raise ValueError("Please select a valid Excel mapping file.")
+        if not sign_only and not has_table_rows and (not excel_path or not os.path.isfile(excel_path)):
+            raise ValueError("Please fill in the Split Mapping table (Keyword & Filename).")
         if not output_dir:
             raise ValueError("Please select an output folder.")
-        if not signature_dir or not os.path.isdir(signature_dir):
-            raise ValueError("Please select a valid signature image folder.")
         if not rules:
             raise ValueError("No active signature rules are enabled.")
 
-        save_pdf_sign_settings({"signature_dir": signature_dir})
-        log_fn = _make_logger(req_id)
-        prog_fn = _make_progress(req_id)
+        os.makedirs(DEFAULT_SIGNATURES_DIR, exist_ok=True)
+        log_fn = _make_logger(req_id, "pdf_sign")
+        prog_fn = _make_progress(req_id, "pdf_sign")
 
         if sign_only:
             return run_sign_only(
@@ -241,6 +369,7 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
             rules=rules,
             log=log_fn,
             progress=prog_fn,
+            split_items=split_rows if has_table_rows else None,
         )
 
     # ---- Module 02: File & Folder Mover ----
@@ -252,8 +381,17 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
             "root_dir": os.path.dirname(found) if found else "",
         }
 
+    if method == "mover.import_excel":
+        excel_path = str(params.get("excel_path") or "").strip()
+        if not excel_path or not os.path.isfile(excel_path):
+            raise FileNotFoundError("Selected Excel file not found.")
+        return {"rows": read_mapping_excel_rows(excel_path)}
+
     if method == "mover.preview":
         root_dir = str(params.get("root_dir") or "").strip()
+        if params.get("rows") is not None:
+            entries = build_move_entries_from_rows(root_dir, list(params.get("rows") or []))
+            return {"entries": [asdict(e) for e in entries]}
         mapping_path = str(params.get("mapping_path") or "").strip()
         if not root_dir or not os.path.isdir(root_dir):
             raise ValueError("Please select a valid Root Folder.")
@@ -266,20 +404,34 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
         raw_entries: List[Dict[str, Any]] = list(params.get("entries") or [])
         if not raw_entries:
             root_dir = str(params.get("root_dir") or "").strip()
-            mapping_path = str(params.get("mapping_path") or "").strip()
-            entries = load_move_entries(root_dir, mapping_path)
+            if params.get("rows") is not None:
+                entries = build_move_entries_from_rows(root_dir, list(params.get("rows") or []))
+            else:
+                mapping_path = str(params.get("mapping_path") or "").strip()
+                entries = load_move_entries(root_dir, mapping_path)
         else:
             entries = [_move_entry_from_dict(d) for d in raw_entries]
 
         summary = execute_file_moves(
             entries,
-            log=_make_logger(req_id),
-            progress=_make_progress(req_id),
+            log=_make_logger(req_id, "file_mover"),
+            progress=_make_progress(req_id, "file_mover"),
         )
+        undo_records = summary.pop("undo_records", [])
         return {
             "summary": summary,
+            "undo_records": undo_records,
             "entries": [asdict(e) for e in entries],
         }
+
+    if method == "mover.undo":
+        undo_records = list(params.get("undo_records") or [])
+        summary = undo_file_moves(
+            undo_records,
+            log=_make_logger(req_id, "file_mover"),
+            progress=_make_progress(req_id, "file_mover"),
+        )
+        return {"summary": summary}
 
     if method == "mover.create_mockup":
         output_path = str(params.get("output_path") or "").strip()
@@ -313,6 +465,56 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
         outputs = preview_exports(target_dir, inc_folders, inc_files, inc_folder_files)
         written = write_exports(target_dir, inc_folders, inc_files, inc_folder_files)
         return {"written": written, "outputs": outputs}
+
+    if method == "export.load_audit_rules":
+        return {"rules": load_audit_rules()}
+
+    if method == "export.save_audit_rules":
+        raw_rules = list(params.get("rules") or [])
+        return {"rules": save_audit_rules(raw_rules)}
+
+    if method == "export.audit":
+        target_dir = str(params.get("target_dir") or "").strip()
+        if not target_dir or not os.path.isdir(target_dir):
+            raise ValueError("Please select a valid Target Folder.")
+        req_docs = list(params.get("required_docs") or [])
+        include_subfolders = bool(params.get("include_subfolders", False))
+        return audit_folder_completeness(
+            target_dir,
+            required_docs=req_docs,
+            include_subfolders=include_subfolders,
+        )
+
+    if method == "export.write_audit_txt":
+        target_dir = str(params.get("target_dir") or "").strip()
+        if not target_dir or not os.path.isdir(target_dir):
+            raise ValueError("Please select a valid Target Folder.")
+        audit_result = params.get("audit_result")
+        if not isinstance(audit_result, dict):
+            req_docs = list(params.get("required_docs") or [])
+            include_subfolders = bool(params.get("include_subfolders", False))
+            audit_result = audit_folder_completeness(target_dir, req_docs, include_subfolders)
+        saved_path = write_audit_txt(target_dir, audit_result)
+        return {"path": saved_path, "written": [saved_path]}
+
+    if method == "export.write_excel":
+        target_dir = str(params.get("target_dir") or "").strip()
+        if not target_dir or not os.path.isdir(target_dir):
+            raise ValueError("Please select a valid Target Folder.")
+        inc_folders = bool(params.get("include_folders", True))
+        inc_files = bool(params.get("include_files", True))
+        inc_folder_files = bool(params.get("include_folder_files", True))
+        audit_result = params.get("audit_result")
+        output_path = params.get("output_path")
+        saved_path = write_excel_exports(
+            target_dir,
+            include_folders=inc_folders,
+            include_files=inc_files,
+            include_folder_files=inc_folder_files,
+            audit_result=audit_result if isinstance(audit_result, dict) else None,
+            output_path=str(output_path) if output_path else None,
+        )
+        return {"path": saved_path, "written": [saved_path]}
 
     # ---- Module 04: Mapping by Logic ----
     if method == "logic.load_config":
@@ -374,13 +576,226 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
         entries = [_logic_entry_from_dict(d) for d in raw_entries]
         summary = execute_logic_mapping(
             entries,
-            log=_make_logger(req_id),
-            progress=_make_progress(req_id),
+            log=_make_logger(req_id, "logic_mapper"),
+            progress=_make_progress(req_id, "logic_mapper"),
+        )
+        undo_records = summary.pop("undo_records", [])
+        return {
+            "summary": summary,
+            "undo_records": undo_records,
+            "entries": [asdict(e) for e in entries],
+        }
+
+    if method == "logic.undo":
+        undo_records = list(params.get("undo_records") or [])
+        summary = undo_logic_mapping(
+            undo_records,
+            log=_make_logger(req_id, "logic_mapper"),
+            progress=_make_progress(req_id, "logic_mapper"),
+        )
+        return {"summary": summary}
+
+    # ---- Module 03 (其他工具): Bulk Renamer ----
+    if method == "rename.preview":
+        target_dir = str(params.get("target_dir") or "").strip()
+        rows = list(params.get("rows") or [])
+        include_subfolders = bool(params.get("include_subfolders", False))
+        keep_extension = bool(params.get("keep_extension", True))
+        entries = preview_bulk_rename(
+            root_dir=target_dir,
+            rows=rows,
+            include_subfolders=include_subfolders,
+            keep_extension=keep_extension,
+        )
+        return {"entries": [asdict(e) for e in entries]}
+
+    if method == "rename.preview_pattern":
+        target_dir = str(params.get("target_dir") or "").strip()
+        rules = dict(params.get("rules") or {})
+        include_subfolders = bool(params.get("include_subfolders", False))
+        keep_extension = bool(params.get("keep_extension", True))
+        entries = preview_bulk_rename_pattern(
+            root_dir=target_dir,
+            rules=rules,
+            include_subfolders=include_subfolders,
+            keep_extension=keep_extension,
+        )
+        return {"entries": [asdict(e) for e in entries]}
+
+    if method == "rename.execute":
+        raw_entries = list(params.get("entries") or [])
+        if not raw_entries:
+            target_dir = str(params.get("target_dir") or "").strip()
+            rows = list(params.get("rows") or [])
+            include_subfolders = bool(params.get("include_subfolders", False))
+            keep_extension = bool(params.get("keep_extension", True))
+            entries = preview_bulk_rename(
+                root_dir=target_dir,
+                rows=rows,
+                include_subfolders=include_subfolders,
+                keep_extension=keep_extension,
+            )
+        else:
+            entries = [_rename_entry_from_dict(d) for d in raw_entries]
+        res = execute_bulk_rename(
+            entries,
+            log=_make_logger(req_id, "bulk_rename"),
+            progress=_make_progress(req_id, "bulk_rename"),
+        )
+        return {
+            "summary": res["summary"],
+            "undo_records": res["undo_records"],
+            "entries": [asdict(e) for e in entries],
+        }
+
+    if method == "rename.undo":
+        undo_records = list(params.get("undo_records") or [])
+        summary = undo_bulk_rename(
+            undo_records,
+            log=_make_logger(req_id, "bulk_rename"),
+            progress=_make_progress(req_id, "bulk_rename"),
+        )
+        return {"summary": summary}
+
+    # ---- Folder Merger (Gabung Folder + Filter Ekstensi) ----
+    if method == "merger.scan":
+        source_dirs = [str(x) for x in (params.get("source_dirs") or [])]
+        include_subfolders = bool(params.get("include_subfolders", True))
+        return scan_merge_sources(source_dirs, include_subfolders=include_subfolders)
+
+    if method == "merger.preview":
+        source_dirs = [str(x) for x in (params.get("source_dirs") or [])]
+        dest_dir = str(params.get("dest_dir") or "").strip()
+        selected_extensions = [str(x) for x in (params.get("selected_extensions") or [])]
+        include_subfolders = bool(params.get("include_subfolders", True))
+        action = str(params.get("action") or "copy")
+        conflict = str(params.get("conflict") or "rename")
+        entries = preview_folder_merge(
+            source_dirs=source_dirs,
+            dest_dir=dest_dir,
+            selected_extensions=selected_extensions,
+            include_subfolders=include_subfolders,
+            action=action,
+            conflict=conflict,
+        )
+        return {"entries": [asdict(e) for e in entries]}
+
+    if method == "merger.execute":
+        raw_entries = list(params.get("entries") or [])
+        dest_dir = str(params.get("dest_dir") or "").strip()
+        action = str(params.get("action") or "copy")
+        if not raw_entries:
+            source_dirs = [str(x) for x in (params.get("source_dirs") or [])]
+            selected_extensions = [str(x) for x in (params.get("selected_extensions") or [])]
+            include_subfolders = bool(params.get("include_subfolders", True))
+            conflict = str(params.get("conflict") or "rename")
+            entries = preview_folder_merge(
+                source_dirs=source_dirs,
+                dest_dir=dest_dir,
+                selected_extensions=selected_extensions,
+                include_subfolders=include_subfolders,
+                action=action,
+                conflict=conflict,
+            )
+        else:
+            entries = [_merge_entry_from_dict(d) for d in raw_entries]
+
+        summary = execute_folder_merge(
+            entries=entries,
+            dest_dir=dest_dir,
+            action=action,
+            log=_make_logger(req_id, "folder_merger"),
+            progress=_make_progress(req_id, "folder_merger"),
         )
         return {
             "summary": summary,
             "entries": [asdict(e) for e in entries],
         }
+
+    # ---- Excel to PDF (Print Driver + Custom Paper Layouts) ----
+    if method == "excel_pdf.load_state":
+        return {
+            "standard_papers": [
+                {"id": p["id"], "name": p["name"], "width_mm": p["width_mm"], "height_mm": p["height_mm"]}
+                for p in STANDARD_PAPERS
+            ],
+            "custom_layouts": load_custom_layouts(),
+            "engine": detect_excel_engine(),
+        }
+
+    if method == "excel_pdf.save_layouts":
+        layouts = list(params.get("layouts") or [])
+        return {"custom_layouts": save_custom_layouts(layouts)}
+
+    if method == "excel_pdf.inspect_source":
+        src = str(params.get("excel_source") or "").strip()
+        return inspect_excel_source(src)
+
+    if method == "excel_pdf.preview":
+        src = str(params.get("excel_source") or "").strip()
+        options = dict(params.get("options") or {})
+        page_index = int(params.get("page_index", 0))
+        zoom = float(params.get("zoom", 1.15))
+        custom_layouts = params.get("custom_layouts")
+        return render_excel_preview(
+            excel_source=src,
+            options=options,
+            page_index=page_index,
+            zoom=zoom,
+            custom_layouts=list(custom_layouts) if isinstance(custom_layouts, list) else None,
+        )
+
+    if method == "excel_pdf.convert":
+        src = str(params.get("excel_source") or "").strip()
+        out_dir = str(params.get("output_dir") or "").strip()
+        options = dict(params.get("options") or {})
+        custom_layouts = params.get("custom_layouts")
+        return convert_excel_files_to_pdf(
+            excel_source=src,
+            output_dir=out_dir,
+            options=options,
+            custom_layouts=list(custom_layouts) if isinstance(custom_layouts, list) else None,
+            log=_make_logger(req_id, "excel_to_pdf"),
+            progress=_make_progress(req_id, "excel_to_pdf"),
+        )
+
+    # ---- Contract Data Extractor ----
+    if method == "contract.load_config":
+        return load_contract_config()
+
+    if method == "contract.save_config":
+        cfg = params.get("config") or {}
+        return save_contract_config(cfg)
+
+    if method == "contract.reset_config":
+        return reset_contract_config()
+
+    if method == "contract.inspect_sample":
+        sample_path = params.get("samplePath") or ""
+        cfg = params.get("config")
+        return inspect_contract_sample(sample_path, config=cfg)
+
+    if method == "contract.preview":
+        src_dir = params.get("sourceDir") or ""
+        cfg = params.get("config")
+        return preview_contract_folder(
+            source_dir=src_dir,
+            config=cfg,
+            log=_make_logger(req_id, "contract_extractor"),
+            progress=_make_progress(req_id, "contract_extractor"),
+        )
+
+    if method == "contract.export":
+        src_dir = params.get("sourceDir") or ""
+        out_path = params.get("outputPath") or None
+        cfg = params.get("config")
+        return export_contract_excel(
+            source_dir=src_dir,
+            output_path=out_path,
+            config=cfg,
+            log=_make_logger(req_id, "contract_extractor"),
+            progress=_make_progress(req_id, "contract_extractor"),
+        )
 
     # ---- Auto Updater ----
     if method == "updater.check":
@@ -412,7 +827,7 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
             installer_path = download_installer(
                 url=url,
                 filename=filename,
-                on_progress=_make_progress(req_id),
+                on_progress=_make_progress(req_id, "updater"),
                 is_cancelled=_is_cancelled,
             )
             launch_installer_for_update(installer_path)

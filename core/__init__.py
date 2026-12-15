@@ -1,1 +1,1 @@
-"""Core engines for PDF整理工具."""
+"""Core engines for Waresuite (仓套件)."""

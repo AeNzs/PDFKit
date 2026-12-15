@@ -7,6 +7,7 @@ import type { LanguageCode, ThemeMode } from "../types/app";
 
 interface TitleBarProps {
   t: UiDictionary;
+  breadcrumbGroup?: string;
   breadcrumb: string;
   lang: LanguageCode;
   onLangChange: (lang: LanguageCode) => void;
@@ -24,6 +25,7 @@ const LANGS: { code: LanguageCode; label: string }[] = [
 
 export function TitleBar({
   t,
+  breadcrumbGroup,
   breadcrumb,
   lang,
   onLangChange,
@@ -77,7 +79,7 @@ export function TitleBar({
       <div data-tauri-drag-region className="flex items-center gap-2.5 min-w-0">
         <img
           src="/applogo.png"
-          alt="PDF整理工具"
+          alt={t.appTitle}
           width={22}
           height={22}
           className="w-5.5 h-5.5 rounded-md object-contain pointer-events-none"
@@ -89,9 +91,20 @@ export function TitleBar({
           {t.appTitle}
         </span>
         <span className="text-[#CBD5E1] dark:text-[#2A3E46] text-xs">/</span>
+        {breadcrumbGroup && (
+          <>
+            <span
+              data-tauri-drag-region
+              className="text-xs font-medium text-[#475569] dark:text-[#94B4BC] truncate"
+            >
+              {breadcrumbGroup}
+            </span>
+            <span className="text-[#CBD5E1] dark:text-[#2A3E46] text-xs">/</span>
+          </>
+        )}
         <span
           data-tauri-drag-region
-          className="text-xs font-medium text-[#475569] dark:text-[#94B4BC] truncate"
+          className="text-xs font-semibold text-[#0F172A] dark:text-[#F1F8FA] truncate"
         >
           {breadcrumb}
         </span>

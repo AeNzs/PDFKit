@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { FileText, FolderOpen, UploadCloud, X } from "lucide-react";
+import { Clock, FileText, FolderOpen, Trash2, UploadCloud, X } from "lucide-react";
 import {
   isTauriRuntime,
   pickFileDialog,
   pickFolderDialog,
 } from "../lib/backend";
+import {
+  clearRecentPaths,
+  getRecentPaths,
+  pushRecentPath,
+} from "../lib/recentPaths";
 
 interface DropZoneInputProps {
   label: string;
@@ -21,6 +26,8 @@ interface DropZoneInputProps {
   folderBtnLabel?: string;
   disabled?: boolean;
   badge?: string;
+  historyKey?: string;
+  recentLabel?: string;
 }
 
 export function DropZoneInput({
@@ -37,9 +44,45 @@ export function DropZoneInput({
   folderBtnLabel = "Folder",
   disabled = false,
   badge,
+  historyKey,
+  recentLabel = "Recent",
 }: DropZoneInputProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [recentPaths, setRecentPaths] = useState<string[]>(() =>
+    historyKey ? getRecentPaths(historyKey) : []
+  );
+
+  useEffect(() => {
+    if (historyKey) {
+      setRecentPaths(getRecentPaths(historyKey));
+    }
+  }, [historyKey]);
+
+  useEffect(() => {
+    if (!historyOpen) return;
+    const onDocDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setHistoryOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setHistoryOpen(false);
+    };
+    document.addEventListener("mousedown", onDocDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDocDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [historyOpen]);
+
+  const recordPath = (nextPath: string) => {
+    if (historyKey && nextPath.trim()) {
+      setRecentPaths(pushRecentPath(historyKey, nextPath));
+    }
+  };
 
   useEffect(() => {
     if (!isTauriRuntime() || disabled) return;
@@ -73,6 +116,7 @@ export function DropZoneInput({
             if (!ok) return;
           }
           onChange(dropped);
+          recordPath(dropped);
         }
       })
       .then((fn) => {
@@ -83,22 +127,31 @@ export function DropZoneInput({
     return () => {
       if (unlisten) unlisten();
     };
-  }, [disabled, extensions, mode, onChange]);
+  }, [disabled, extensions, historyKey, mode, onChange]);
 
   const handleBrowseFile = async () => {
     if (disabled) return;
     const picked = await pickFileDialog(dialogTitle, extensions, value || undefined);
-    if (picked) onChange(picked);
+    if (picked) {
+      onChange(picked);
+      recordPath(picked);
+    }
   };
 
   const handleBrowseFolder = async () => {
     if (disabled) return;
     const picked = await pickFolderDialog(folderDialogTitle || dialogTitle, value || undefined);
-    if (picked) onChange(picked);
+    if (picked) {
+      onChange(picked);
+      recordPath(picked);
+    }
   };
 
   return (
-    <div ref={containerRef} className={disabled ? "opacity-50 pointer-events-none" : ""}>
+    <div
+      ref={containerRef}
+      className={`relative ${disabled ? "opacity-50 pointer-events-none" : ""}`}
+    >
       <div className="flex items-center justify-between mb-1.5 gap-2">
         <label className="text-xs font-semibold text-[#475569] dark:text-[#94B4BC] truncate">
           {label}
@@ -131,10 +184,27 @@ export function DropZoneInput({
           type="text"
           value={value}
           onChange={(e) => onChange(e.target.value)}
+          onBlur={() => recordPath(value)}
           placeholder={placeholder}
           disabled={disabled}
           className="flex-1 min-w-0 bg-transparent text-xs font-mono text-[#0F172A] dark:text-[#F1F8FA] placeholder:font-sans placeholder:text-[#64748B] dark:placeholder:text-[#6B8B94] focus:outline-none py-1.5 px-1"
         />
+
+        {historyKey && recentPaths.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setHistoryOpen((o) => !o)}
+            title={recentLabel}
+            aria-label={recentLabel}
+            className={`p-1 rounded-lg transition-colors ${
+              historyOpen
+                ? "bg-[#B3EBF2] text-[#0F172A] dark:bg-[#173138] dark:text-[#85D1DB]"
+                : "text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#F1F8FA] hover:bg-[#E2E8F0]/70 dark:hover:bg-[#1E2D33]"
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+          </button>
+        )}
 
         {value && (
           <button
@@ -176,6 +246,41 @@ export function DropZoneInput({
           </button>
         )}
       </div>
+
+      {historyOpen && historyKey && recentPaths.length > 0 && (
+        <div className="absolute left-0 right-0 mt-1.5 z-40 rounded-xl border border-[#85D1DB]/45 dark:border-[#1E2D33] bg-white/95 dark:bg-[#111A1E]/95 backdrop-blur-xl shadow-lg p-1.5 space-y-0.5">
+          <div className="flex items-center justify-between px-2 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[#475569] dark:text-[#94B4BC]">
+            <span>{recentLabel}</span>
+            <button
+              type="button"
+              onClick={() => {
+                clearRecentPaths(historyKey);
+                setRecentPaths([]);
+                setHistoryOpen(false);
+              }}
+              className="p-0.5 rounded hover:text-rose-500 transition-colors"
+              title="Clear"
+            >
+              <Trash2 className="w-3 h-3" />
+            </button>
+          </div>
+          {recentPaths.map((rp) => (
+            <button
+              key={rp}
+              type="button"
+              onClick={() => {
+                onChange(rp);
+                recordPath(rp);
+                setHistoryOpen(false);
+              }}
+              className="w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] font-mono text-[#0F172A] dark:text-[#F1F8FA] hover:bg-[#C9FDF2]/50 dark:hover:bg-[#16282E] truncate transition-colors"
+              title={rp}
+            >
+              {rp}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import base64
 import json
+import mimetypes
 import os
 import re
+import shutil
 import sys
 from typing import Any, Callable, Dict, List, Optional
 
@@ -57,6 +59,94 @@ def get_settings_path() -> str:
 
 
 DEFAULT_SETTINGS_PATH = get_settings_path()
+
+SIGNATURE_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+
+
+def get_signatures_dir() -> str:
+    """Return built-in writable signature image vault directory inside AppData."""
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        sig_dir = os.path.join(appdata, "PDF整理工具", "signatures")
+        os.makedirs(sig_dir, exist_ok=True)
+        return sig_dir
+    sig_dir = os.path.join(get_app_dir(), "signatures")
+    os.makedirs(sig_dir, exist_ok=True)
+    return sig_dir
+
+
+DEFAULT_SIGNATURES_DIR = get_signatures_dir()
+
+
+def _image_to_data_url(path: str) -> str:
+    mime, _ = mimetypes.guess_type(path)
+    if not mime or not mime.startswith("image/"):
+        mime = "image/png"
+    with open(path, "rb") as f:
+        b64 = base64.b64encode(f.read()).decode("ascii")
+    return f"data:{mime};base64,{b64}"
+
+
+def list_stored_signatures(sig_dir: str = DEFAULT_SIGNATURES_DIR) -> List[Dict[str, Any]]:
+    """List all signature images stored inside the app's built-in vault."""
+    os.makedirs(sig_dir, exist_ok=True)
+    items: List[Dict[str, Any]] = []
+    for entry in sorted(os.scandir(sig_dir), key=lambda e: e.name.lower()):
+        if not entry.is_file():
+            continue
+        ext = os.path.splitext(entry.name)[1].lower()
+        if ext not in SIGNATURE_IMAGE_EXTS:
+            continue
+        try:
+            size = entry.stat().st_size
+            data_url = _image_to_data_url(entry.path)
+        except OSError:
+            continue
+        items.append(
+            {
+                "name": entry.name,
+                "path": entry.path,
+                "size_bytes": size,
+                "data_url": data_url,
+            }
+        )
+    return items
+
+
+def import_signature_files(
+    file_paths: List[str], sig_dir: str = DEFAULT_SIGNATURES_DIR
+) -> Dict[str, Any]:
+    """Copy chosen PNG/JPG signature files into the built-in app vault."""
+    os.makedirs(sig_dir, exist_ok=True)
+    imported: List[str] = []
+    for raw in file_paths:
+        src = str(raw or "").strip().strip('"').strip("'")
+        if not src or not os.path.isfile(src):
+            continue
+        ext = os.path.splitext(src)[1].lower()
+        if ext not in SIGNATURE_IMAGE_EXTS:
+            continue
+        fname = os.path.basename(src)
+        dest = os.path.join(sig_dir, fname)
+        if os.path.abspath(src).lower() != os.path.abspath(dest).lower():
+            shutil.copy2(src, dest)
+        imported.append(fname)
+    return {
+        "imported": imported,
+        "signatures": list_stored_signatures(sig_dir),
+    }
+
+
+def delete_stored_signature(
+    image_name: str, sig_dir: str = DEFAULT_SIGNATURES_DIR
+) -> List[Dict[str, Any]]:
+    """Delete one stored signature image from the built-in app vault by basename."""
+    clean_name = os.path.basename(str(image_name or "").strip())
+    if clean_name:
+        target = os.path.join(sig_dir, clean_name)
+        if os.path.isfile(target):
+            os.remove(target)
+    return list_stored_signatures(sig_dir)
 
 
 def load_pdf_sign_settings(path: str = DEFAULT_SETTINGS_PATH) -> Dict[str, Any]:
@@ -186,6 +276,20 @@ def load_rules(path: str = DEFAULT_CONFIG_PATH) -> List[Dict[str, Any]]:
     return clone_default_rules()
 
 
+def normalize_split_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Convert raw in-memory split mapping rows ({keyword, filename}) into split_pdf items."""
+    data: List[Dict[str, Any]] = []
+    for row in rows:
+        keyword = str(row.get("keyword") or "").strip()
+        raw_filename = str(row.get("filename") or "").strip()
+        if not keyword or not raw_filename:
+            continue
+        filename = safe_filename(raw_filename)
+        if filename:
+            data.append({"keyword": keyword, "filename": filename, "pages": []})
+    return data
+
+
 def load_split_excel(excel_path: str) -> List[Dict[str, Any]]:
     """Read Column A (keyword) and Column B (output filename) from active sheet."""
     wb = load_workbook(excel_path, data_only=True)
@@ -218,13 +322,19 @@ def split_pdf(
     split_dir: str,
     log: Callable[[str], None],
     progress: Callable[[int, int], None] | None = None,
+    split_items: List[Dict[str, Any]] | None = None,
 ) -> List[str]:
-    items = load_split_excel(excel_path)
-    if not items:
-        raise ValueError("No valid data found in Excel columns A and B.")
+    if split_items is not None:
+        items = normalize_split_rows(split_items)
+        if not items:
+            raise ValueError("No valid data found in the split mapping table.")
+    else:
+        items = load_split_excel(excel_path)
+        if not items:
+            raise ValueError("No valid data found in Excel columns A and B.")
 
     os.makedirs(split_dir, exist_ok=True)
-    log(f"[INFO] Excel keywords loaded: {len(items)}")
+    log(f"[INFO] Split keywords loaded: {len(items)}")
 
     doc = pymupdf.open(pdf_path)
     try:
@@ -288,10 +398,32 @@ def page_matches(rule: Dict[str, Any], page_number: int, page_count: int) -> boo
 
 
 def resolve_image_path(signature_dir: str, image_name: str) -> str:
-    cleaned = image_name.strip()
-    if os.path.isabs(cleaned):
+    cleaned = str(image_name or "").strip().strip('"').strip("'")
+    if not cleaned:
+        return ""
+    if os.path.isabs(cleaned) and os.path.isfile(cleaned):
         return cleaned
-    return os.path.join(signature_dir, cleaned)
+
+    in_vault = os.path.join(DEFAULT_SIGNATURES_DIR, cleaned)
+    if os.path.isfile(in_vault):
+        return in_vault
+
+    if signature_dir:
+        in_explicit = os.path.join(signature_dir, cleaned)
+        if os.path.isfile(in_explicit):
+            return in_explicit
+
+    saved_dir = load_pdf_sign_settings().get("signature_dir", "")
+    if saved_dir:
+        in_saved = os.path.join(saved_dir, cleaned)
+        if os.path.isfile(in_saved):
+            return in_saved
+
+    in_app = os.path.join(get_app_dir(), cleaned)
+    if os.path.isfile(in_app):
+        return in_app
+
+    return in_vault
 
 
 def insert_signature_by_text(page: pymupdf.Page, rule: Dict[str, Any], image_path: str) -> bool:
@@ -328,8 +460,8 @@ def sign_pdf(
     pdf_path: str,
     signed_path: str,
     rules: List[Dict[str, Any]],
-    signature_dir: str,
-    log: Callable[[str], None],
+    signature_dir: str = DEFAULT_SIGNATURES_DIR,
+    log: Callable[[str], None] = lambda _m: None,
 ) -> None:
     doc = pymupdf.open(pdf_path)
     try:
@@ -398,9 +530,9 @@ def _unique_output_pdf_path(target_dir: str, base_filename: str, src_path: Optio
 def run_sign_only(
     pdf_source: str,
     output_dir: str,
-    signature_dir: str,
-    rules: List[Dict[str, Any]],
-    log: Callable[[str], None],
+    signature_dir: str = DEFAULT_SIGNATURES_DIR,
+    rules: List[Dict[str, Any]] | None = None,
+    log: Callable[[str], None] = lambda _m: None,
     progress: Optional[Callable[[int, int], None]] = None,
 ) -> Dict[str, Any]:
     """Sign 1 .pdf file or all .pdf files in a folder directly into output_dir/Signed without splitting."""
@@ -415,10 +547,11 @@ def run_sign_only(
     total = len(input_pdfs)
     log(f"[INFO] Sign-only mode: {total} PDF file(s) -> {signed_dir}")
 
+    active_rules = rules or []
     for idx, src_pdf in enumerate(input_pdfs, start=1):
         filename = os.path.basename(src_pdf)
         dest_pdf = _unique_output_pdf_path(signed_dir, filename, src_path=src_pdf)
-        sign_pdf(src_pdf, dest_pdf, rules, signature_dir, log)
+        sign_pdf(src_pdf, dest_pdf, active_rules, signature_dir, log)
         signed_files.append(dest_pdf)
         if progress:
             progress(idx, total)
@@ -433,12 +566,13 @@ def run_sign_only(
 
 def run_split_and_sign(
     pdf_path: str,
-    excel_path: str,
-    output_dir: str,
-    signature_dir: str,
-    rules: List[Dict[str, Any]],
-    log: Callable[[str], None],
+    excel_path: str = "",
+    output_dir: str = "",
+    signature_dir: str = "",
+    rules: List[Dict[str, Any]] | None = None,
+    log: Callable[[str], None] = lambda _m: None,
     progress: Callable[[int, int], None] | None = None,
+    split_items: List[Dict[str, Any]] | None = None,
 ) -> Dict[str, Any]:
     input_pdfs = collect_input_pdfs(pdf_path)
     if not input_pdfs:
@@ -450,19 +584,27 @@ def run_split_and_sign(
     split_files: List[str] = []
     for src_pdf in input_pdfs:
         log(f"[SOURCE] {os.path.basename(src_pdf)}")
-        chunk = split_pdf(src_pdf, excel_path, split_dir, log, progress=progress)
+        chunk = split_pdf(
+            src_pdf,
+            excel_path,
+            split_dir,
+            log,
+            progress=progress,
+            split_items=split_items,
+        )
         split_files.extend(chunk)
 
     if not split_files:
-        raise ValueError("No PDF pages matched any keyword in the Excel file.")
+        raise ValueError("No PDF pages matched any keyword in the mapping table.")
 
+    active_rules = rules or []
     os.makedirs(signed_dir, exist_ok=True)
     total_files = len(split_files)
     signed_files: List[str] = []
     for idx, split_file in enumerate(split_files, start=1):
         filename = os.path.basename(split_file)
         signed_path = _unique_output_pdf_path(signed_dir, filename, src_path=split_file)
-        sign_pdf(split_file, signed_path, rules, signature_dir, log)
+        sign_pdf(split_file, signed_path, active_rules, signature_dir, log)
         signed_files.append(signed_path)
         if progress:
             progress(idx, total_files)
@@ -480,7 +622,7 @@ def render_pdf_preview_page(
     page_index: int,
     zoom: float,
     rules: List[Dict[str, Any]],
-    signature_dir: str,
+    signature_dir: str = DEFAULT_SIGNATURES_DIR,
 ) -> Dict[str, Any]:
     """Render one PDF page to base64 PNG plus anchor/signature placement rects for interactive preview."""
     pdfs = collect_input_pdfs(pdf_source)

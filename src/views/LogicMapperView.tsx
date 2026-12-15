@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  ArrowUpDown,
   Download,
   Eye,
   FileSpreadsheet,
@@ -9,9 +10,11 @@ import {
   Plus,
   RotateCcw,
   Save,
+  Search,
   SlidersHorizontal,
   Table2,
   Trash2,
+  X,
 } from "lucide-react";
 import { AccordionCard } from "../components/AccordionCard";
 import { DropZoneInput } from "../components/DropZoneInput";
@@ -26,16 +29,17 @@ import {
   subscribeProgressEvents,
 } from "../lib/backend";
 import { fmt, type UiDictionary } from "../lib/i18n";
+import { usePersistedPath } from "../lib/recentPaths";
 import type {
   LogicAliasRule,
   LogicConfig,
   LogicMatchEntry,
   LogicSourceRule,
+  UndoLogicRecord,
 } from "../types/app";
 
 interface LogicMapperViewProps {
   t: UiDictionary;
-  watermark: string;
 }
 
 const EMPTY_CONFIG: LogicConfig = {
@@ -50,15 +54,22 @@ const EMPTY_CONFIG: LogicConfig = {
   rules: [],
 };
 
-export function LogicMapperView({ t, watermark }: LogicMapperViewProps) {
-  const [rootDir, setRootDir] = useState("");
+export function LogicMapperView({ t }: LogicMapperViewProps) {
+  const [rootDir, setRootDir] = usePersistedPath("logic_root");
   const [config, setConfig] = useState<LogicConfig>(EMPTY_CONFIG);
   const [entries, setEntries] = useState<LogicMatchEntry[]>([]);
+  const [lastUndo, setLastUndo] = useState<UndoLogicRecord[]>([]);
 
   // Both secondary config & output panels collapsed by default on load
   const [configOpen, setConfigOpen] = useState(false);
   const [outputOpen, setOutputOpen] = useState(false);
   const [configTab, setConfigTab] = useState<"sources" | "aliases">("aliases");
+
+  const [aliasSearch, setAliasSearch] = useState("");
+  const [aliasStatusFilter, setAliasStatusFilter] = useState<"all" | "active" | "inactive">("all");
+  const [aliasSort, setAliasSort] = useState<
+    "default" | "code_asc" | "code_desc" | "pt_asc" | "pt_desc"
+  >("default");
 
   const [editingSource, setEditingSource] = useState<{
     idx: number | null;
@@ -90,11 +101,13 @@ export function LogicMapperView({ t, watermark }: LogicMapperViewProps) {
     let unLog: (() => void) | undefined;
     let unProg: (() => void) | undefined;
     subscribeLogEvents((p) => {
+      if (p.channel && p.channel !== "logic_mapper") return;
       setLogs((prev) => [...prev, p.line]);
     }).then((fn) => {
       unLog = fn;
     });
     subscribeProgressEvents((p) => {
+      if (p.channel && p.channel !== "logic_mapper") return;
       if (p.total > 0) setProgress(Math.round((p.current * 100) / p.total));
     }).then((fn) => {
       unProg = fn;
@@ -196,11 +209,15 @@ export function LogicMapperView({ t, watermark }: LogicMapperViewProps) {
     setStatus({ kind: "running", text: t.stateRunning });
     try {
       await persistConfig(config);
-      const res = await backendCall<{ summary: Record<string, number>; entries: LogicMatchEntry[] }>(
-        "logic.execute",
-        { entries: loaded }
-      );
+      const res = await backendCall<{
+        summary: Record<string, number>;
+        entries: LogicMatchEntry[];
+        undo_records: UndoLogicRecord[];
+      }>("logic.execute", { entries: loaded });
       setEntries(res.entries || []);
+      if (res.undo_records && res.undo_records.length > 0) {
+        setLastUndo(res.undo_records);
+      }
       setProgress(100);
       setStatus({
         kind: "done",
@@ -210,6 +227,91 @@ export function LogicMapperView({ t, watermark }: LogicMapperViewProps) {
       setStatus({ kind: "error", text: err instanceof Error ? err.message : String(err) });
     } finally {
       setRunning(false);
+    }
+  };
+
+  const handleUndo = async () => {
+    if (lastUndo.length === 0) return;
+    setOutputOpen(true);
+    setRunning(true);
+    setProgress(0);
+    setStatus({ kind: "running", text: t.stateRunning });
+    try {
+      const res = await backendCall<{ summary: Record<string, number> }>("logic.undo", {
+        undo_records: lastUndo,
+      });
+      setLastUndo([]);
+      setProgress(100);
+      setStatus({
+        kind: "done",
+        text: fmt(t.logicUndoDone, {
+          reverted: res.summary.reverted ?? 0,
+          errors: res.summary.errors ?? 0,
+        }),
+      });
+    } catch (err) {
+      setStatus({ kind: "error", text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const filteredAliases = useMemo(() => {
+    const q = aliasSearch.trim().toLowerCase();
+    const list = config.aliases
+      .map((alias, origIdx) => ({ alias, origIdx }))
+      .filter(({ alias }) => {
+        if (aliasStatusFilter === "active" && !alias.enabled) return false;
+        if (aliasStatusFilter === "inactive" && alias.enabled) return false;
+        if (q) {
+          return (
+            alias.match_code.toLowerCase().includes(q) ||
+            alias.pt_name.toLowerCase().includes(q)
+          );
+        }
+        return true;
+      });
+
+    if (aliasSort === "default") return list;
+    const cmp = (a: string, b: string) =>
+      a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+    return [...list].sort((x, y) => {
+      if (aliasSort === "code_asc") return cmp(x.alias.match_code, y.alias.match_code);
+      if (aliasSort === "code_desc") return cmp(y.alias.match_code, x.alias.match_code);
+      if (aliasSort === "pt_asc") return cmp(x.alias.pt_name, y.alias.pt_name);
+      return cmp(y.alias.pt_name, x.alias.pt_name);
+    });
+  }, [config.aliases, aliasSearch, aliasStatusFilter, aliasSort]);
+
+  const logicStatusLabel = (st: string) => {
+    switch (st) {
+      case "ready":
+        return t.logicStReady;
+      case "done":
+        return t.logicStDone;
+      case "exists_skip":
+      case "skipped":
+        return t.logicStSkip;
+      case "exists_overwrite":
+        return t.logicStOverwrite;
+      case "no_key":
+        return t.logicStNoKey;
+      case "no_source_dir":
+        return t.logicStNoSourceDir;
+      case "not_found":
+        return t.logicStNotFound;
+      case "error":
+        return t.logicStError;
+      default:
+        return st;
+    }
+  };
+
+  const toggleSortColumn = (col: "code" | "pt") => {
+    if (col === "code") {
+      setAliasSort((prev) => (prev === "code_asc" ? "code_desc" : "code_asc"));
+    } else {
+      setAliasSort((prev) => (prev === "pt_asc" ? "pt_desc" : "pt_asc"));
     }
   };
 
@@ -261,6 +363,8 @@ export function LogicMapperView({ t, watermark }: LogicMapperViewProps) {
             placeholder={t.dropHintFolder}
             dialogTitle={t.logicLblRoot}
             browseLabel={t.btnBrowse}
+            historyKey="logic_root"
+            recentLabel={t.recentPathsTitle}
           />
         </div>
 
@@ -342,15 +446,31 @@ export function LogicMapperView({ t, watermark }: LogicMapperViewProps) {
         )}
 
         <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#1E2D33] flex flex-wrap items-center justify-between gap-2">
-          <button
-            type="button"
-            disabled={!rootDir.trim()}
-            onClick={() => backendCall("fs.open_path", { path: rootDir }).catch(() => {})}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30] disabled:opacity-40"
-          >
-            <FolderOpen className="w-3.5 h-3.5" />
-            <span>{t.btnOpenFolder}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={!rootDir.trim()}
+              onClick={() => backendCall("fs.open_path", { path: rootDir }).catch(() => {})}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30] disabled:opacity-40"
+            >
+              <FolderOpen className="w-3.5 h-3.5" />
+              <span>{t.btnOpenFolder}</span>
+            </button>
+
+            {lastUndo.length > 0 && (
+              <button
+                type="button"
+                disabled={running}
+                onClick={() => void handleUndo()}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 disabled:opacity-40"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>
+                  {t.logicBtnUndo} ({lastUndo.length})
+                </span>
+              </button>
+            )}
+          </div>
 
           <div className="flex items-center gap-2">
             <button
@@ -514,14 +634,15 @@ export function LogicMapperView({ t, watermark }: LogicMapperViewProps) {
                           <ToggleSwitch
                             checked={Boolean(r.enabled)}
                             ariaLabel={`Toggle source ${idx + 1}`}
-                            onChange={(val) =>
-                              setConfig((prev) => ({
-                                ...prev,
-                                rules: prev.rules.map((item, i) =>
+                            onChange={(val) => {
+                              const nextCfg: LogicConfig = {
+                                ...config,
+                                rules: config.rules.map((item, i) =>
                                   i === idx ? { ...item, enabled: val } : item
                                 ),
-                              }))
-                            }
+                              };
+                              void persistConfig(nextCfg);
+                            }}
                           />
                         </td>
                         <td className="py-2 px-2.5 font-medium">{r.name}</td>
@@ -537,12 +658,13 @@ export function LogicMapperView({ t, watermark }: LogicMapperViewProps) {
                           </button>
                           <button
                             type="button"
-                            onClick={() =>
-                              setConfig((prev) => ({
-                                ...prev,
-                                rules: prev.rules.filter((_, i) => i !== idx),
-                              }))
-                            }
+                            onClick={() => {
+                              const nextCfg: LogicConfig = {
+                                ...config,
+                                rules: config.rules.filter((_, i) => i !== idx),
+                              };
+                              void persistConfig(nextCfg);
+                            }}
                             className="p-1.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-500/15"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -559,64 +681,158 @@ export function LogicMapperView({ t, watermark }: LogicMapperViewProps) {
               {t.logicEmptyAliases}
             </div>
           ) : (
-            <div className="max-h-64 overflow-auto rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33]">
-              <table className="w-full text-xs text-left border-collapse">
-                <thead className="sticky top-0 bg-[#F8FAFC] dark:bg-[#142025] border-b border-[#E2E8F0] dark:border-[#1E2D33] text-[#475569] dark:text-[#94B4BC]">
-                  <tr>
-                    <th className="py-2 px-2.5">{t.colEnabled}</th>
-                    <th className="py-2 px-2.5">{t.logicColMatchCode}</th>
-                    <th className="py-2 px-2.5">{t.logicColPtName}</th>
-                    <th className="py-2 px-2.5 text-right">{t.colActions}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E2E8F0]/70 dark:divide-[#1E2D33]">
-                  {config.aliases.map((al, idx) => (
-                    <tr key={idx} className="hover:bg-[#C9FDF2]/25 dark:hover:bg-[#16252B]">
-                      <td className="py-2 px-2.5">
-                        <ToggleSwitch
-                          checked={Boolean(al.enabled)}
-                          ariaLabel={`Toggle alias ${al.match_code}`}
-                          onChange={(val) =>
-                            setConfig((prev) => ({
-                              ...prev,
-                              aliases: prev.aliases.map((item, i) =>
-                                i === idx ? { ...item, enabled: val } : item
-                              ),
-                            }))
-                          }
-                        />
-                      </td>
-                      <td className="py-2 px-2.5 font-mono font-semibold">{al.match_code}</td>
-                      <td className="py-2 px-2.5">
-                        <span className="px-2 py-0.5 rounded-lg bg-[#C9FDF2]/60 dark:bg-[#162C33] font-semibold">
-                          {al.pt_name}
-                        </span>
-                      </td>
-                      <td className="py-2 px-2.5 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => setEditingAlias({ idx, alias: { ...al } })}
-                          className="p-1.5 rounded-lg hover:bg-[#B3EBF2]/60 dark:hover:bg-[#1D343C] mr-1"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setConfig((prev) => ({
-                              ...prev,
-                              aliases: prev.aliases.filter((_, i) => i !== idx),
-                            }))
-                          }
-                          className="p-1.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-500/15"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="space-y-2.5">
+              {/* Filter & Sort Bar for PT Alias Table */}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative flex-1 min-w-[200px]">
+                  <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={aliasSearch}
+                    onChange={(e) => setAliasSearch(e.target.value)}
+                    placeholder={t.logicSearchAliasPh}
+                    className="w-full pl-8 pr-7 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] text-xs focus:outline-none focus:ring-2 focus:ring-[#85D1DB]"
+                  />
+                  {aliasSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setAliasSearch("")}
+                      aria-label="Clear filter"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/10 text-[#64748B]"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+
+                <select
+                  value={aliasStatusFilter}
+                  onChange={(e) =>
+                    setAliasStatusFilter(e.target.value as "all" | "active" | "inactive")
+                  }
+                  aria-label="Filter status"
+                  className="px-2.5 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#85D1DB]"
+                >
+                  <option value="all">{t.logicFilterAll}</option>
+                  <option value="active">{t.logicFilterActive}</option>
+                  <option value="inactive">{t.logicFilterInactive}</option>
+                </select>
+
+                <select
+                  value={aliasSort}
+                  onChange={(e) =>
+                    setAliasSort(
+                      e.target.value as
+                        | "default"
+                        | "code_asc"
+                        | "code_desc"
+                        | "pt_asc"
+                        | "pt_desc"
+                    )
+                  }
+                  aria-label="Sort aliases"
+                  className="px-2.5 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#85D1DB]"
+                >
+                  <option value="default">{t.logicSortDefault}</option>
+                  <option value="code_asc">{t.logicSortCodeAsc}</option>
+                  <option value="code_desc">{t.logicSortCodeDesc}</option>
+                  <option value="pt_asc">{t.logicSortPtAsc}</option>
+                  <option value="pt_desc">{t.logicSortPtDesc}</option>
+                </select>
+
+                <span className="text-[11px] font-medium text-[#475569] dark:text-[#94B4BC] px-1">
+                  {fmt(t.logicShowingCount, {
+                    shown: filteredAliases.length,
+                    total: config.aliases.length,
+                  })}
+                </span>
+              </div>
+
+              {filteredAliases.length === 0 ? (
+                <div className="py-5 text-center text-xs text-[#475569] dark:text-[#94B4BC] rounded-xl border border-dashed border-[#E2E8F0] dark:border-[#1E2D33]">
+                  {t.logicNoAliasMatch}
+                </div>
+              ) : (
+                <div className="max-h-72 overflow-auto rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33]">
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead className="sticky top-0 bg-[#F8FAFC] dark:bg-[#142025] border-b border-[#E2E8F0] dark:border-[#1E2D33] text-[#475569] dark:text-[#94B4BC]">
+                      <tr>
+                        <th className="py-2 px-2.5">{t.colEnabled}</th>
+                        <th className="py-2 px-2.5">
+                          <button
+                            type="button"
+                            onClick={() => toggleSortColumn("code")}
+                            className="inline-flex items-center gap-1 font-semibold hover:text-[#0F172A] dark:hover:text-[#F1F8FA]"
+                          >
+                            <span>{t.logicColMatchCode}</span>
+                            <ArrowUpDown className="w-3 h-3" />
+                          </button>
+                        </th>
+                        <th className="py-2 px-2.5">
+                          <button
+                            type="button"
+                            onClick={() => toggleSortColumn("pt")}
+                            className="inline-flex items-center gap-1 font-semibold hover:text-[#0F172A] dark:hover:text-[#F1F8FA]"
+                          >
+                            <span>{t.logicColPtName}</span>
+                            <ArrowUpDown className="w-3 h-3" />
+                          </button>
+                        </th>
+                        <th className="py-2 px-2.5 text-right">{t.colActions}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E2E8F0]/70 dark:divide-[#1E2D33]">
+                      {filteredAliases.map(({ alias: al, origIdx }) => (
+                        <tr key={origIdx} className="hover:bg-[#C9FDF2]/25 dark:hover:bg-[#16252B]">
+                          <td className="py-2 px-2.5">
+                            <ToggleSwitch
+                              checked={Boolean(al.enabled)}
+                              ariaLabel={`Toggle alias ${al.match_code}`}
+                              onChange={(val) => {
+                                const nextCfg: LogicConfig = {
+                                  ...config,
+                                  aliases: config.aliases.map((item, i) =>
+                                    i === origIdx ? { ...item, enabled: val } : item
+                                  ),
+                                };
+                                void persistConfig(nextCfg);
+                              }}
+                            />
+                          </td>
+                          <td className="py-2 px-2.5 font-mono font-semibold">{al.match_code}</td>
+                          <td className="py-2 px-2.5">
+                            <span className="px-2 py-0.5 rounded-lg bg-[#C9FDF2]/60 dark:bg-[#162C33] font-semibold">
+                              {al.pt_name}
+                            </span>
+                          </td>
+                          <td className="py-2 px-2.5 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => setEditingAlias({ idx: origIdx, alias: { ...al } })}
+                              className="p-1.5 rounded-lg hover:bg-[#B3EBF2]/60 dark:hover:bg-[#1D343C] mr-1"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextCfg: LogicConfig = {
+                                  ...config,
+                                  aliases: config.aliases.filter((_, i) => i !== origIdx),
+                                };
+                                void persistConfig(nextCfg);
+                              }}
+                              className="p-1.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-500/15"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -704,6 +920,7 @@ export function LogicMapperView({ t, watermark }: LogicMapperViewProps) {
                       <td className="py-2 px-2.5 uppercase text-[11px]">{e.action}</td>
                       <td className="py-2 px-2.5">
                         <span
+                          title={e.error_message || undefined}
                           className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold ${
                             e.status === "done"
                               ? "bg-[#B6F2D1] text-[#064E3B]"
@@ -712,8 +929,13 @@ export function LogicMapperView({ t, watermark }: LogicMapperViewProps) {
                               : "bg-[#B3EBF2]/60 text-[#0F172A] dark:bg-[#162C33] dark:text-[#85D1DB]"
                           }`}
                         >
-                          {e.status}
+                          {logicStatusLabel(e.status)}
                         </span>
+                        {e.error_message && (
+                          <div className="text-[10px] text-rose-600 dark:text-rose-300 mt-0.5 truncate max-w-[220px]">
+                            {e.error_message}
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -727,10 +949,6 @@ export function LogicMapperView({ t, watermark }: LogicMapperViewProps) {
               {logs.join("\n")}
             </pre>
           )}
-
-          <div className="pointer-events-none select-none text-right text-xs italic font-semibold text-[#0F172A]/10 dark:text-[#F1F8FA]/10">
-            {watermark}
-          </div>
         </div>
       </AccordionCard>
 
@@ -741,13 +959,14 @@ export function LogicMapperView({ t, watermark }: LogicMapperViewProps) {
           rule={editingSource.rule}
           onClose={() => setEditingSource(null)}
           onSave={(updated) => {
-            setConfig((prev) => ({
-              ...prev,
+            const nextCfg: LogicConfig = {
+              ...config,
               rules:
                 editingSource.idx === null
-                  ? [...prev.rules, updated]
-                  : prev.rules.map((r, i) => (i === editingSource.idx ? updated : r)),
-            }));
+                  ? [...config.rules, updated]
+                  : config.rules.map((r, i) => (i === editingSource.idx ? updated : r)),
+            };
+            void persistConfig(nextCfg);
             setEditingSource(null);
           }}
         />
@@ -760,13 +979,14 @@ export function LogicMapperView({ t, watermark }: LogicMapperViewProps) {
           alias={editingAlias.alias}
           onClose={() => setEditingAlias(null)}
           onSave={(updated) => {
-            setConfig((prev) => ({
-              ...prev,
+            const nextCfg: LogicConfig = {
+              ...config,
               aliases:
                 editingAlias.idx === null
-                  ? [...prev.aliases, updated]
-                  : prev.aliases.map((a, i) => (i === editingAlias.idx ? updated : a)),
-            }));
+                  ? [...config.aliases, updated]
+                  : config.aliases.map((a, i) => (i === editingAlias.idx ? updated : a)),
+            };
+            void persistConfig(nextCfg);
             setEditingAlias(null);
           }}
         />

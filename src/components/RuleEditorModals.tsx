@@ -1,20 +1,24 @@
 import { useEffect, useState } from "react";
-import { X } from "lucide-react";
-import { pickFileDialog, pickFolderDialog } from "../lib/backend";
+import { ImagePlus, X } from "lucide-react";
+import { pickFolderDialog } from "../lib/backend";
 import type { UiDictionary } from "../lib/i18n";
-import type { LogicAliasRule, LogicSourceRule, SignatureRule } from "../types/app";
+import type { LogicAliasRule, LogicSourceRule, SignatureRule, StoredSignature } from "../types/app";
 import { ToggleSwitch } from "./ToggleSwitch";
 
 export function SignatureRuleModal({
   t,
   open,
   rule,
+  storedSignatures = [],
+  onUploadSignature,
   onClose,
   onSave,
 }: {
   t: UiDictionary;
   open: boolean;
   rule: SignatureRule;
+  storedSignatures?: StoredSignature[];
+  onUploadSignature?: () => Promise<string | null>;
   onClose: () => void;
   onSave: (updated: SignatureRule) => void;
 }) {
@@ -87,28 +91,59 @@ export function SignatureRuleModal({
             />
           </label>
 
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <span className="font-semibold text-[#475569] dark:text-[#94B4BC]">
               {t.ruleImageLabel}
             </span>
             <div className="flex gap-1.5">
-              <input
-                type="text"
+              <select
                 value={form.image}
                 onChange={(e) => setForm({ ...form, image: e.target.value })}
-                className="flex-1 px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] font-mono"
-              />
-              <button
-                type="button"
-                onClick={async () => {
-                  const p = await pickFileDialog(t.ruleImageLabel, ["png", "jpg", "jpeg"]);
-                  if (p) setForm({ ...form, image: p });
-                }}
-                className="px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] font-semibold hover:bg-[#C9FDF2]/45 dark:hover:bg-[#192B31]"
+                className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] font-mono text-xs"
               >
-                {t.btnBrowse}
-              </button>
+                <option value="">{t.sigSelectPlaceholder}</option>
+                {form.image &&
+                  !storedSignatures.some((s) => s.name === form.image) && (
+                    <option value={form.image}>
+                      {form.image} ({t.sigMissingBadge})
+                    </option>
+                  )}
+                {storedSignatures.map((sig) => (
+                  <option key={sig.name} value={sig.name}>
+                    {sig.name}
+                  </option>
+                ))}
+              </select>
+              {onUploadSignature && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const imported = await onUploadSignature();
+                    if (imported) setForm((prev) => ({ ...prev, image: imported }));
+                  }}
+                  className="shrink-0 inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-[#85D1DB]/60 bg-[#B3EBF2]/65 dark:bg-[#173138] text-[#0F172A] dark:text-[#85D1DB] font-semibold hover:bg-[#B3EBF2]"
+                >
+                  <ImagePlus className="w-3.5 h-3.5" />
+                  <span>{t.sigBtnUploadInline}</span>
+                </button>
+              )}
             </div>
+            {(() => {
+              const matched = storedSignatures.find((s) => s.name === form.image);
+              if (!matched?.data_url) return null;
+              return (
+                <div className="p-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-white flex items-center gap-2.5">
+                  <img
+                    src={matched.data_url}
+                    alt={matched.name}
+                    className="h-10 max-w-[120px] object-contain"
+                  />
+                  <span className="text-[11px] font-mono text-[#475569] truncate">
+                    {matched.name}
+                  </span>
+                </div>
+              );
+            })()}
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
@@ -363,7 +398,7 @@ export function SourceRuleModal({
             onClick={() =>
               onSave({
                 ...form,
-                source_dir: form.source_dir.trim(),
+                source_dir: form.source_dir.trim().replace(/^["']+|["']+$/g, ""),
                 name: form.name.trim() || "Source",
               })
             }

@@ -122,12 +122,25 @@ def clone_default_config() -> Dict[str, Any]:
     }
 
 
+def _clean_dir_path(raw: Any) -> str:
+    """Strip whitespace and surrounding quotes from folder paths."""
+    return str(raw or "").strip().strip('"').strip("'")
+
+
 def save_logic_config(config: Dict[str, Any], path: str = DEFAULT_LOGIC_CONFIG_PATH) -> str:
     parent = os.path.dirname(path)
     if parent:
         os.makedirs(parent, exist_ok=True)
     to_save = dict(config)
     to_save["aliases"] = _sanitize_alias_list(config.get("aliases") or [])
+    cleaned_rules: List[Dict[str, Any]] = []
+    for r in config.get("rules") or []:
+        if not isinstance(r, dict):
+            continue
+        item = dict(r)
+        item["source_dir"] = _clean_dir_path(item.get("source_dir", ""))
+        cleaned_rules.append(item)
+    to_save["rules"] = cleaned_rules
     with open(path, "w", encoding="utf-8") as f:
         json.dump(to_save, f, indent=4, ensure_ascii=False)
     return path
@@ -152,6 +165,13 @@ def load_logic_config(path: str = DEFAULT_LOGIC_CONFIG_PATH) -> Dict[str, Any]:
                         if isinstance(raw_aliases, list)
                         else defaults["aliases"]
                     )
+                    cleaned_rules: List[Dict[str, Any]] = []
+                    for r in data["rules"]:
+                        if not isinstance(r, dict):
+                            continue
+                        item = dict(r)
+                        item["source_dir"] = _clean_dir_path(item.get("source_dir", ""))
+                        cleaned_rules.append(item)
                     return {
                         "work_mode": str(data.get("work_mode") or defaults["work_mode"]),
                         "month_label": str(data.get("month_label") or defaults["month_label"]),
@@ -169,7 +189,7 @@ def load_logic_config(path: str = DEFAULT_LOGIC_CONFIG_PATH) -> Dict[str, Any]:
                         "target_regex": str(data.get("target_regex") or defaults["target_regex"]),
                         "target_scan": str(data.get("target_scan") or defaults["target_scan"]),
                         "aliases": aliases,
-                        "rules": data["rules"],
+                        "rules": cleaned_rules,
                     }
             except Exception:
                 pass
@@ -440,24 +460,29 @@ def _file_matches_key(
     return _code_in_filename(key, filename)
 
 
-def _collect_source_files(source_dir: str, include_subfolders: bool) -> Tuple[bool, List[Tuple[str, str]]]:
-    """Return (dir_accessible, [(filename, full_path), ...])."""
-    if not source_dir or not os.path.isdir(source_dir):
-        return False, []
+def _collect_source_files(
+    source_dir: str, include_subfolders: bool
+) -> Tuple[bool, List[Tuple[str, str]], str]:
+    """Return (dir_accessible, [(filename, full_path), ...], error_reason)."""
+    cleaned = _clean_dir_path(source_dir)
+    if not cleaned:
+        return False, [], "Source folder path is empty."
+    if not os.path.isdir(cleaned):
+        return False, [], f"Folder not accessible or not found: {cleaned}"
 
     collected: List[Tuple[str, str]] = []
     try:
         if include_subfolders:
-            for walk_root, _dirs, files in os.walk(source_dir):
+            for walk_root, _dirs, files in os.walk(cleaned):
                 for fname in sorted(files, key=lambda s: s.lower()):
                     collected.append((fname, os.path.join(walk_root, fname)))
         else:
-            for entry in sorted(os.scandir(source_dir), key=lambda e: e.name.lower()):
+            for entry in sorted(os.scandir(cleaned), key=lambda e: e.name.lower()):
                 if entry.is_file():
                     collected.append((entry.name, entry.path))
-    except OSError:
-        return False, []
-    return True, collected
+    except OSError as exc:
+        return False, [], f"OS error reading {cleaned}: {exc}"
+    return True, collected, ""
 
 
 def _append_source_rule_entries(
@@ -466,7 +491,7 @@ def _append_source_rule_entries(
     folder_path: str,
     key: str,
     active_rules: List[Dict[str, Any]],
-    source_cache: Dict[int, Tuple[bool, List[Tuple[str, str]]]],
+    source_cache: Dict[int, Tuple[bool, List[Tuple[str, str]], str]],
 ) -> None:
     """Append matching files from all active source folder rules for one (folder, key)."""
     for idx, rule in enumerate(active_rules):
@@ -476,7 +501,7 @@ def _append_source_rule_entries(
         match_mode = str(rule.get("match_mode", "token")).lower()
         file_pattern = str(rule.get("file_pattern", "")).strip()
 
-        accessible, src_files = source_cache[idx]
+        accessible, src_files, err_reason = source_cache[idx]
         if not accessible:
             entries.append(
                 LogicMatchEntry(
@@ -489,6 +514,7 @@ def _append_source_rule_entries(
                     source_path="",
                     file_name="",
                     status="no_source_dir",
+                    error_message=err_reason,
                 )
             )
             continue
@@ -566,9 +592,9 @@ def build_create_from_files_preview(
     }
 
     active_rules = [r for r in rules if r.get("enabled", True)]
-    source_cache: Dict[int, Tuple[bool, List[Tuple[str, str]]]] = {}
+    source_cache: Dict[int, Tuple[bool, List[Tuple[str, str]], str]] = {}
     for idx, rule in enumerate(active_rules):
-        src_dir = str(rule.get("source_dir", "")).strip()
+        src_dir = _clean_dir_path(rule.get("source_dir", ""))
         inc_sub = bool(rule.get("include_subfolders", False))
         source_cache[idx] = _collect_source_files(src_dir, inc_sub)
 
@@ -657,9 +683,9 @@ def build_logic_preview(
     if not active_rules:
         raise ValueError("No enabled source folder rules.")
 
-    source_cache: Dict[int, Tuple[bool, List[Tuple[str, str]]]] = {}
+    source_cache: Dict[int, Tuple[bool, List[Tuple[str, str]], str]] = {}
     for idx, rule in enumerate(active_rules):
-        src_dir = str(rule.get("source_dir", "")).strip()
+        src_dir = _clean_dir_path(rule.get("source_dir", ""))
         inc_sub = bool(rule.get("include_subfolders", False))
         source_cache[idx] = _collect_source_files(src_dir, inc_sub)
 
@@ -698,18 +724,20 @@ def execute_logic_mapping(
     entries: List[LogicMatchEntry],
     log: Callable[[str], None],
     progress: Optional[Callable[[int, int], None]] = None,
-) -> Dict[str, int]:
+) -> Dict[str, Any]:
     """Execute folder creation and copy/move operations for all previewed LogicMatchEntry rows."""
     processed = 0
     skipped = 0
     missing = 0
     errors = 0
     total = len(entries)
+    undo_records: List[Dict[str, str]] = []
 
     for idx, entry in enumerate(entries, start=1):
         if entry.status in ("no_key", "no_source_dir", "not_found"):
             missing += 1
-            log(f"[MISS] {entry.folder_name} | {entry.file_name or entry.rule_name} | {entry.status}")
+            detail = f" ({entry.error_message})" if entry.error_message else ""
+            log(f"[MISS] {entry.folder_name} | {entry.file_name or entry.rule_name} | {entry.status}{detail}")
             if progress:
                 progress(idx, total)
             continue
@@ -731,6 +759,7 @@ def execute_logic_mapping(
             continue
 
         try:
+            dir_existed = os.path.isdir(entry.folder_path)
             os.makedirs(entry.folder_path, exist_ok=True)
             dest_file = os.path.join(entry.folder_path, entry.file_name)
             if os.path.abspath(entry.source_path).lower() == os.path.abspath(dest_file).lower():
@@ -741,11 +770,27 @@ def execute_logic_mapping(
                 shutil.move(entry.source_path, dest_file)
                 entry.status = "done"
                 processed += 1
+                undo_records.append(
+                    {
+                        "action": "move",
+                        "from": dest_file,
+                        "to": entry.source_path,
+                        "created_dir": "" if dir_existed else entry.folder_path,
+                    }
+                )
                 log(f"[MOVED] {entry.file_name} -> {entry.folder_name}")
             else:
                 shutil.copy2(entry.source_path, dest_file)
                 entry.status = "done"
                 processed += 1
+                undo_records.append(
+                    {
+                        "action": "copy",
+                        "from": dest_file,
+                        "to": "",
+                        "created_dir": "" if dir_existed else entry.folder_path,
+                    }
+                )
                 log(f"[COPIED] {entry.file_name} -> {entry.folder_name}")
         except Exception as exc:
             entry.status = "error"
@@ -762,4 +807,60 @@ def execute_logic_mapping(
         "skipped": skipped,
         "missing": missing,
         "errors": errors,
+        "undo_records": undo_records,
     }
+
+
+def undo_logic_mapping(
+    undo_records: List[Dict[str, str]],
+    log: Callable[[str], None],
+    progress: Optional[Callable[[int, int], None]] = None,
+) -> Dict[str, int]:
+    """Revert the most recent Logic Mapper execution batch (move back / delete copied files)."""
+    reverted = 0
+    errors = 0
+    total = len(undo_records)
+    created_dirs: List[str] = []
+
+    for idx, rec in enumerate(reversed(undo_records), start=1):
+        action = str(rec.get("action") or "copy").lower()
+        src = str(rec.get("from") or "")
+        dst = str(rec.get("to") or "")
+        cdir = str(rec.get("created_dir") or "")
+        if cdir:
+            created_dirs.append(cdir)
+
+        if not src or not os.path.isfile(src):
+            errors += 1
+            log(f"[UNDO MISS] {src}")
+            if progress:
+                progress(idx, total)
+            continue
+
+        try:
+            if action == "move" and dst:
+                dst_parent = os.path.dirname(dst)
+                if dst_parent:
+                    os.makedirs(dst_parent, exist_ok=True)
+                shutil.move(src, dst)
+                reverted += 1
+                log(f"[REVERTED MOVE] {os.path.basename(src)} -> {dst}")
+            else:
+                os.remove(src)
+                reverted += 1
+                log(f"[REVERTED COPY] removed {os.path.basename(src)}")
+        except Exception as exc:
+            errors += 1
+            log(f"[UNDO ERROR] {os.path.basename(src)}: {exc}")
+
+        if progress:
+            progress(idx, total)
+
+    for d in sorted(set(created_dirs), key=len, reverse=True):
+        try:
+            if os.path.isdir(d) and not os.listdir(d):
+                os.rmdir(d)
+        except OSError:
+            pass
+
+    return {"total": total, "reverted": reverted, "errors": errors}

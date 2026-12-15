@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Eye,
   FilePenLine,
   FolderOpen,
+  ImagePlus,
   ListChecks,
   Pencil,
   Play,
@@ -15,6 +16,7 @@ import {
 } from "lucide-react";
 import { AccordionCard } from "../components/AccordionCard";
 import { DropZoneInput } from "../components/DropZoneInput";
+import { makeRowId, PasteMappingTable, type PasteColumnDef } from "../components/PasteMappingTable";
 import { SignatureRuleModal } from "../components/RuleEditorModals";
 import { SignaturePreviewModal } from "../components/SignaturePreviewModal";
 import { ToggleSwitch } from "../components/ToggleSwitch";
@@ -22,26 +24,34 @@ import {
   backendCall,
   isTauriRuntime,
   pickFileDialog,
+  pickMultipleImagesDialog,
   subscribeLogEvents,
   subscribeProgressEvents,
 } from "../lib/backend";
 import { fmt, type UiDictionary } from "../lib/i18n";
-import type { SignatureRule } from "../types/app";
+import { usePersistedPath } from "../lib/recentPaths";
+import type { SignatureRule, SplitMappingRow, StoredSignature } from "../types/app";
 
 interface PdfSignViewProps {
   t: UiDictionary;
-  watermark: string;
 }
 
-export function PdfSignView({ t, watermark }: PdfSignViewProps) {
-  const [pdfSource, setPdfSource] = useState("");
+const createEmptySplitRow = (): SplitMappingRow => ({
+  id: makeRowId(),
+  keyword: "",
+  filename: "",
+});
+
+export function PdfSignView({ t }: PdfSignViewProps) {
+  const [pdfSource, setPdfSource] = usePersistedPath("pdf_source");
   const [pdfCount, setPdfCount] = useState(0);
-  const [excelPath, setExcelPath] = useState("");
-  const [outputDir, setOutputDir] = useState("");
-  const [sigDir, setSigDir] = useState("");
+  const [splitRows, setSplitRows] = useState<SplitMappingRow[]>([createEmptySplitRow()]);
+  const [outputDir, setOutputDir] = usePersistedPath("pdf_output");
   const [signOnly, setSignOnly] = useState(false);
 
   const [rules, setRules] = useState<SignatureRule[]>([]);
+  const [storedSignatures, setStoredSignatures] = useState<StoredSignature[]>([]);
+  const [rulesTab, setRulesTab] = useState<"rules" | "library">("rules");
   const [rulesOpen, setRulesOpen] = useState(false);
   const [outputOpen, setOutputOpen] = useState(false);
 
@@ -59,12 +69,13 @@ export function PdfSignView({ t, watermark }: PdfSignViewProps) {
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
-    backendCall<{ rules: SignatureRule[]; settings: { signature_dir?: string } }>("pdf.load_state")
+    backendCall<{
+      rules: SignatureRule[];
+      signatures?: StoredSignature[];
+    }>("pdf.load_state")
       .then((res) => {
         setRules(res.rules || []);
-        if (res.settings?.signature_dir) {
-          setSigDir(res.settings.signature_dir);
-        }
+        setStoredSignatures(res.signatures || []);
       })
       .catch(() => {});
   }, []);
@@ -74,11 +85,13 @@ export function PdfSignView({ t, watermark }: PdfSignViewProps) {
     let unLog: (() => void) | undefined;
     let unProg: (() => void) | undefined;
     subscribeLogEvents((p) => {
+      if (p.channel && p.channel !== "pdf_sign") return;
       setLogs((prev) => [...prev, p.line]);
     }).then((fn) => {
       unLog = fn;
     });
     subscribeProgressEvents((p) => {
+      if (p.channel && p.channel !== "pdf_sign") return;
       if (p.total > 0) setProgress(Math.round((p.current * 100) / p.total));
     }).then((fn) => {
       unProg = fn;
@@ -101,23 +114,58 @@ export function PdfSignView({ t, watermark }: PdfSignViewProps) {
     } catch {
       setPdfCount(0);
     }
-  }, []);
+  }, [setPdfSource]);
 
-  const handleSigDirChange = async (val: string) => {
-    setSigDir(val);
-    if (isTauriRuntime()) {
-      await backendCall("pdf.save_settings", { signature_dir: val }).catch(() => {});
-    }
+  const persistRules = async (nextRules: SignatureRule[]) => {
+    setRules(nextRules);
+    if (!isTauriRuntime()) return;
+    await backendCall("pdf.save_rules", { rules: nextRules }).catch(() => {});
   };
 
   const handleSaveRules = async () => {
     try {
-      await backendCall("pdf.save_rules", { rules, signature_dir: sigDir });
+      await backendCall("pdf.save_rules", { rules });
       setStatus({ kind: "done", text: t.stateDone });
     } catch (err) {
       setStatus({ kind: "error", text: err instanceof Error ? err.message : String(err) });
     }
   };
+
+  const handleUploadSignatures = async (): Promise<string | null> => {
+    const picked = await pickMultipleImagesDialog(t.sigBtnUpload);
+    if (picked.length === 0) return null;
+    try {
+      const res = await backendCall<{ imported: string[]; signatures: StoredSignature[] }>(
+        "pdf.import_signatures",
+        { paths: picked }
+      );
+      setStoredSignatures(res.signatures || []);
+      return res.imported?.[0] || null;
+    } catch (err) {
+      setStatus({ kind: "error", text: err instanceof Error ? err.message : String(err) });
+      setOutputOpen(true);
+      return null;
+    }
+  };
+
+  const handleDeleteSignature = async (name: string) => {
+    try {
+      const res = await backendCall<{ signatures: StoredSignature[] }>("pdf.delete_signature", {
+        name,
+      });
+      setStoredSignatures(res.signatures || []);
+    } catch (err) {
+      setStatus({ kind: "error", text: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const signatureByName = useMemo(() => {
+    const map = new Map<string, StoredSignature>();
+    for (const s of storedSignatures) {
+      map.set(s.name, s);
+    }
+    return map;
+  }, [storedSignatures]);
 
   const handleLoadRules = async () => {
     const path = await pickFileDialog(t.btnLoadRules, ["json"]);
@@ -149,6 +197,26 @@ export function PdfSignView({ t, watermark }: PdfSignViewProps) {
     setPreviewOpen(true);
   };
 
+  const handleImportSplitExcel = async () => {
+    const excel = await pickFileDialog(t.lblExcelSplit, ["xlsx", "xlsm"]);
+    if (!excel) return;
+    try {
+      const res = await backendCall<{ rows: { keyword: string; filename: string }[] }>(
+        "pdf.parse_excel",
+        { excel_path: excel }
+      );
+      const loaded = (res.rows || []).map((r) => ({
+        id: makeRowId(),
+        keyword: r.keyword || "",
+        filename: r.filename || "",
+      }));
+      setSplitRows(loaded.length > 0 ? loaded : [createEmptySplitRow()]);
+    } catch (err) {
+      setStatus({ kind: "error", text: err instanceof Error ? err.message : String(err) });
+      setOutputOpen(true);
+    }
+  };
+
   const handleRun = async () => {
     setOutputOpen(true);
     setLogs([]);
@@ -156,13 +224,15 @@ export function PdfSignView({ t, watermark }: PdfSignViewProps) {
     setRunning(true);
     setStatus({ kind: "running", text: t.stateRunning });
     try {
+      const cleanRows = splitRows
+        .filter((r) => r.keyword.trim() && r.filename.trim())
+        .map((r) => ({ keyword: r.keyword.trim(), filename: r.filename.trim() }));
       const res = await backendCall<{ split_dir: string; signed_dir: string; count: number }>(
         "pdf.run",
         {
           pdf_source: pdfSource,
-          excel_path: excelPath,
+          split_rows: cleanRows,
           output_dir: outputDir,
-          signature_dir: sigDir,
           sign_only: signOnly,
           rules,
         }
@@ -204,18 +274,8 @@ export function PdfSignView({ t, watermark }: PdfSignViewProps) {
             fileBtnLabel={t.btnPickFile}
             folderBtnLabel={t.btnPickFolder}
             badge={pdfCount > 0 ? fmt(t.pdfBadgeFiles, { count: pdfCount }) : undefined}
-          />
-
-          <DropZoneInput
-            label={t.lblExcelSplit}
-            value={excelPath}
-            onChange={setExcelPath}
-            mode="file"
-            placeholder={t.dropHintFile}
-            extensions={["xlsx", "xlsm"]}
-            dialogTitle={t.lblExcelSplit}
-            browseLabel={t.btnBrowse}
-            disabled={signOnly}
+            historyKey="pdf_source"
+            recentLabel={t.recentPathsTitle}
           />
 
           <DropZoneInput
@@ -226,18 +286,37 @@ export function PdfSignView({ t, watermark }: PdfSignViewProps) {
             placeholder={t.dropHintFolder}
             dialogTitle={t.lblOutputDir}
             browseLabel={t.btnBrowse}
-          />
-
-          <DropZoneInput
-            label={t.lblSigDir}
-            value={sigDir}
-            onChange={(v) => void handleSigDirChange(v)}
-            mode="dir"
-            placeholder={t.dropHintFolder}
-            dialogTitle={t.lblSigDir}
-            browseLabel={t.btnBrowse}
+            historyKey="pdf_output"
+            recentLabel={t.recentPathsTitle}
           />
         </div>
+
+        <PasteMappingTable<SplitMappingRow>
+          t={t}
+          title={t.pdfMappingTitle}
+          columns={
+            [
+              {
+                key: "keyword",
+                label: t.pdfColKeyword,
+                placeholder: "PO-AMI-N-26036-005",
+                mono: true,
+              },
+              {
+                key: "filename",
+                label: t.pdfColFilename,
+                placeholder: "PO-AMI-N-26036-005.pdf",
+                mono: true,
+              },
+            ] satisfies PasteColumnDef<SplitMappingRow>[]
+          }
+          rows={splitRows}
+          onChange={setSplitRows}
+          createEmptyRow={createEmptySplitRow}
+          disabled={signOnly || running}
+          onImportExcel={() => void handleImportSplitExcel()}
+          emptyText={t.pdfMappingEmpty}
+        />
 
         {/* Sign-only toggle + Primary action bar */}
         <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#1E2D33] flex flex-wrap items-center justify-between gap-3">
@@ -282,11 +361,11 @@ export function PdfSignView({ t, watermark }: PdfSignViewProps) {
         </div>
       </section>
 
-      {/* Accordion 1 (Collapsed by default): Signature Rules */}
+      {/* Accordion 1 (Collapsed by default): Signature Rules & Built-in Library */}
       <AccordionCard
         title={t.rulesAccordionTitle}
         icon={<ListChecks className="w-4 h-4" />}
-        badge={rules.filter((r) => r.enabled).length}
+        badge={`${rules.filter((r) => r.enabled).length} / ${storedSignatures.length}`}
         open={rulesOpen}
         onOpenChange={setRulesOpen}
         headerRight={
@@ -295,13 +374,27 @@ export function PdfSignView({ t, watermark }: PdfSignViewProps) {
               type="button"
               onClick={() => {
                 setRulesOpen(true);
+                void handleUploadSignatures().then((imported) => {
+                  if (imported) setRulesTab("library");
+                });
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[#B6F2D1]/80 dark:bg-[#10382C] text-[#064E3B] dark:text-[#B6F2D1] hover:brightness-95"
+            >
+              <ImagePlus className="w-3.5 h-3.5" />
+              <span>{t.sigBtnUpload}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setRulesOpen(true);
+                setRulesTab("rules");
                 setEditingRule({
                   idx: null,
                   rule: {
                     enabled: true,
                     base: "text",
                     anchor: "",
-                    image: "",
+                    image: storedSignatures[0]?.name || "",
                     offset_x: -5,
                     offset_y: 18,
                     width: 60,
@@ -318,106 +411,210 @@ export function PdfSignView({ t, watermark }: PdfSignViewProps) {
             <button
               type="button"
               onClick={handleSaveRules}
+              title={t.btnSaveRules}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30]"
             >
               <Save className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{t.btnSaveRules}</span>
+              <span className="hidden xl:inline">{t.btnSaveRules}</span>
             </button>
             <button
               type="button"
               onClick={handleLoadRules}
+              title={t.btnLoadRules}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30]"
             >
               <Upload className="w-3.5 h-3.5" />
-              <span className="hidden lg:inline">{t.btnLoadRules}</span>
+              <span className="hidden xl:inline">{t.btnLoadRules}</span>
             </button>
             <button
               type="button"
               onClick={handleResetRules}
+              title={t.btnResetRules}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30]"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span className="hidden lg:inline">{t.btnResetRules}</span>
+              <span className="hidden xl:inline">{t.btnResetRules}</span>
             </button>
           </>
         }
       >
-        <div className="relative overflow-x-auto">
-          {rules.length === 0 ? (
-            <div className="py-6 text-center text-xs text-[#475569] dark:text-[#94B4BC]">
-              {t.rulesEmpty}
+        <div className="space-y-3">
+          {/* Sub-tab switch */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex p-1 rounded-xl bg-[#F1F5F9] dark:bg-[#162227] border border-[#E2E8F0] dark:border-[#1E2D33]">
+              <button
+                type="button"
+                onClick={() => setRulesTab("rules")}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 ${
+                  rulesTab === "rules"
+                    ? "bg-[#B3EBF2] text-[#0F172A] dark:bg-[#1C3840] dark:text-[#85D1DB]"
+                    : "text-[#475569] dark:text-[#94B4BC]"
+                }`}
+              >
+                {t.sigTabRules} ({rules.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setRulesTab("library")}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 ${
+                  rulesTab === "library"
+                    ? "bg-[#B3EBF2] text-[#0F172A] dark:bg-[#1C3840] dark:text-[#85D1DB]"
+                    : "text-[#475569] dark:text-[#94B4BC]"
+                }`}
+              >
+                {t.sigTabLibrary} ({storedSignatures.length})
+              </button>
+            </div>
+            <span className="text-[11px] text-[#475569] dark:text-[#94B4BC]">
+              {t.sigStoredHint}
+            </span>
+          </div>
+
+          {rulesTab === "rules" ? (
+            <div className="relative overflow-x-auto">
+              {rules.length === 0 ? (
+                <div className="py-6 text-center text-xs text-[#475569] dark:text-[#94B4BC]">
+                  {t.rulesEmpty}
+                </div>
+              ) : (
+                <table className="w-full text-xs text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-[#E2E8F0] dark:border-[#1E2D33] text-[#475569] dark:text-[#94B4BC]">
+                      <th className="py-2 px-2.5 font-semibold">{t.colEnabled}</th>
+                      <th className="py-2 px-2.5 font-semibold">{t.colBase}</th>
+                      <th className="py-2 px-2.5 font-semibold">{t.colAnchor}</th>
+                      <th className="py-2 px-2.5 font-semibold">{t.colImage}</th>
+                      <th className="py-2 px-2.5 font-semibold">X / Y</th>
+                      <th className="py-2 px-2.5 font-semibold">{t.colPage}</th>
+                      <th className="py-2 px-2.5 font-semibold text-right">{t.colActions}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E2E8F0]/70 dark:divide-[#1E2D33]">
+                    {rules.map((rule, idx) => {
+                      const sigItem = signatureByName.get(rule.image);
+                      return (
+                        <tr
+                          key={idx}
+                          className="hover:bg-[#C9FDF2]/30 dark:hover:bg-[#16252B] transition-colors"
+                        >
+                          <td className="py-2 px-2.5">
+                            <ToggleSwitch
+                              checked={Boolean(rule.enabled)}
+                              ariaLabel={`Toggle rule ${idx + 1}`}
+                              onChange={(val) => {
+                                const next = rules.map((r, i) =>
+                                  i === idx ? { ...r, enabled: val } : r
+                                );
+                                void persistRules(next);
+                              }}
+                            />
+                          </td>
+                          <td className="py-2 px-2.5">
+                            <span className="px-2 py-0.5 rounded-lg text-[11px] font-medium bg-[#F1F5F9] dark:bg-[#162227]">
+                              {String(rule.base).toLowerCase() === "coordinate" ? t.valCoord : t.valText}
+                            </span>
+                          </td>
+                          <td className="py-2 px-2.5 font-medium">
+                            {String(rule.base).toLowerCase() === "coordinate"
+                              ? `(${rule.offset_x}, ${rule.offset_y})`
+                              : rule.anchor}
+                          </td>
+                          <td className="py-2 px-2.5">
+                            <div className="flex items-center gap-2">
+                              {sigItem?.data_url ? (
+                                <img
+                                  src={sigItem.data_url}
+                                  alt={sigItem.name}
+                                  className="h-6 w-10 object-contain rounded bg-white border border-[#E2E8F0] p-0.5 shrink-0"
+                                />
+                              ) : (
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200 shrink-0">
+                                  {t.sigMissingBadge}
+                                </span>
+                              )}
+                              <span className="font-mono text-[11px] truncate">{rule.image}</span>
+                            </div>
+                          </td>
+                          <td className="py-2 px-2.5 font-mono text-[11px] text-[#475569] dark:text-[#94B4BC]">
+                            {rule.offset_x}, {rule.offset_y} ({rule.width}x{rule.height})
+                          </td>
+                          <td className="py-2 px-2.5">{rule.page || "all"}</td>
+                          <td className="py-2 px-2.5 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => setEditingRule({ idx, rule: { ...rule } })}
+                              className="p-1.5 rounded-lg hover:bg-[#B3EBF2]/60 dark:hover:bg-[#1D343C] mr-1"
+                              title="Edit"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = rules.filter((_, i) => i !== idx);
+                                void persistRules(next);
+                              }}
+                              className="p-1.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-500/15"
+                              title="Delete"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          ) : storedSignatures.length === 0 ? (
+            <div className="py-6 text-center text-xs text-[#475569] dark:text-[#94B4BC] border border-dashed border-[#E2E8F0] dark:border-[#1E2D33] rounded-xl space-y-2.5">
+              <div>{t.sigLibraryEmpty}</div>
+              <button
+                type="button"
+                onClick={() => void handleUploadSignatures()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#85D1DB] text-[#0F172A] hover:brightness-95"
+              >
+                <ImagePlus className="w-3.5 h-3.5" />
+                <span>{t.sigBtnUpload}</span>
+              </button>
             </div>
           ) : (
-            <table className="w-full text-xs text-left border-collapse">
-              <thead>
-                <tr className="border-b border-[#E2E8F0] dark:border-[#1E2D33] text-[#475569] dark:text-[#94B4BC]">
-                  <th className="py-2 px-2.5 font-semibold">{t.colEnabled}</th>
-                  <th className="py-2 px-2.5 font-semibold">{t.colBase}</th>
-                  <th className="py-2 px-2.5 font-semibold">{t.colAnchor}</th>
-                  <th className="py-2 px-2.5 font-semibold">{t.colImage}</th>
-                  <th className="py-2 px-2.5 font-semibold">X / Y</th>
-                  <th className="py-2 px-2.5 font-semibold">{t.colPage}</th>
-                  <th className="py-2 px-2.5 font-semibold text-right">{t.colActions}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E2E8F0]/70 dark:divide-[#1E2D33]">
-                {rules.map((rule, idx) => (
-                  <tr
-                    key={idx}
-                    className="hover:bg-[#C9FDF2]/30 dark:hover:bg-[#16252B] transition-colors"
-                  >
-                    <td className="py-2 px-2.5">
-                      <ToggleSwitch
-                        checked={Boolean(rule.enabled)}
-                        ariaLabel={`Toggle rule ${idx + 1}`}
-                        onChange={(val) =>
-                          setRules((prev) =>
-                            prev.map((r, i) => (i === idx ? { ...r, enabled: val } : r))
-                          )
-                        }
-                      />
-                    </td>
-                    <td className="py-2 px-2.5">
-                      <span className="px-2 py-0.5 rounded-lg text-[11px] font-medium bg-[#F1F5F9] dark:bg-[#162227]">
-                        {String(rule.base).toLowerCase() === "coordinate" ? t.valCoord : t.valText}
-                      </span>
-                    </td>
-                    <td className="py-2 px-2.5 font-medium">
-                      {String(rule.base).toLowerCase() === "coordinate"
-                        ? `(${rule.offset_x}, ${rule.offset_y})`
-                        : rule.anchor}
-                    </td>
-                    <td className="py-2 px-2.5 font-mono text-[11px]">{rule.image}</td>
-                    <td className="py-2 px-2.5 font-mono text-[11px] text-[#475569] dark:text-[#94B4BC]">
-                      {rule.offset_x}, {rule.offset_y} ({rule.width}x{rule.height})
-                    </td>
-                    <td className="py-2 px-2.5">{rule.page || "all"}</td>
-                    <td className="py-2 px-2.5 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => setEditingRule({ idx, rule: { ...rule } })}
-                        className="p-1.5 rounded-lg hover:bg-[#B3EBF2]/60 dark:hover:bg-[#1D343C] mr-1"
-                        title="Edit"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setRules((prev) => prev.filter((_, i) => i !== idx))}
-                        className="p-1.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-500/15"
-                        title="Delete"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+              {storedSignatures.map((sig) => (
+                <div
+                  key={sig.name}
+                  className="rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] p-2.5 flex flex-col gap-2"
+                >
+                  <div className="h-20 rounded-lg bg-white border border-[#E2E8F0] flex items-center justify-center p-1.5 overflow-hidden">
+                    <img
+                      src={sig.data_url}
+                      alt={sig.name}
+                      className="max-h-full max-w-full object-contain"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-mono font-semibold truncate" title={sig.name}>
+                        {sig.name}
+                      </div>
+                      <div className="text-[10px] text-[#475569] dark:text-[#94B4BC]">
+                        {Math.max(1, Math.round(sig.size_bytes / 1024))} KB
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteSignature(sig.name)}
+                      title="Delete"
+                      className="p-1.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-500/15 shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
           )}
-          <div className="pointer-events-none select-none text-right text-xs italic font-semibold text-[#0F172A]/10 dark:text-[#F1F8FA]/10 pt-1 pr-2">
-            {watermark}
-          </div>
         </div>
       </AccordionCard>
 
@@ -481,11 +678,10 @@ export function PdfSignView({ t, watermark }: PdfSignViewProps) {
         t={t}
         open={previewOpen}
         pdfSource={pdfSource}
-        signatureDir={sigDir}
         rules={rules}
         onClose={() => setPreviewOpen(false)}
         onApply={(edited) => {
-          setRules(edited);
+          void persistRules(edited);
           setPreviewOpen(false);
         }}
       />
@@ -495,13 +691,15 @@ export function PdfSignView({ t, watermark }: PdfSignViewProps) {
           t={t}
           open={true}
           rule={editingRule.rule}
+          storedSignatures={storedSignatures}
+          onUploadSignature={handleUploadSignatures}
           onClose={() => setEditingRule(null)}
           onSave={(updated) => {
-            setRules((prev) =>
+            const next =
               editingRule.idx === null
-                ? [...prev, updated]
-                : prev.map((r, i) => (i === editingRule.idx ? updated : r))
-            );
+                ? [...rules, updated]
+                : rules.map((r, i) => (i === editingRule.idx ? updated : r));
+            void persistRules(next);
             setEditingRule(null);
           }}
         />

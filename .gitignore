@@ -27,6 +27,9 @@ id_ed25519*
 signature_rules.json
 pdf_sign_settings.json
 logic_mapper_rules.json
+excel_custom_layouts.json
+contract_extractor_config.json
+audit_rules.json
 *.log
 
 # Python bytecode & caches

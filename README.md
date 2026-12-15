@@ -1,59 +1,90 @@
-# PDF整理工具 (`v1.2.2`, by 许开能)
+# Waresuite / 仓套件 (`v1.2.3`)
 
-Aplikasi desktop Windows berbasis **Tauri v2 + React + Vite + Tailwind CSS + Lucide Icons** yang ditenagai mesin **Python Sidecar** (juga masih menyertakan antarmuka PySide6 di `app.py`). Seluruh alur kerja dokumen kantor harian (PDF & Excel) digabung dalam satu antarmuka multibahasa (**Bahasa Indonesia**, **简体中文**, **English**) bertema **Aqua-Mint**, lengkap dengan *titlebar* kustom, pengalih bahasa animasi (*sliding pill*), **Mode Terang / Gelap**, dan panel *accordion* yang ringkas.
+Aplikasi desktop Windows berbasis **Tauri v2 + React + Vite + Tailwind CSS + Lucide Icons** yang ditenagai mesin **Python Sidecar** (juga tetap menyertakan entri antarmuka PySide6 di `app.py`). Seluruh alur kerja dokumen kantor harian (PDF, Excel, kontrak, audit kelengkapan folder, hingga penataan massal) digabung dalam satu ruang kerja multibahasa (**Bahasa Indonesia**, **简体中文**, **English**) bertema **Aqua-Mint**, lengkap dengan:
+
+- **Sidebar Dropdown 3 Grup + Mode Ciut:** Mengelompokkan **8 modul kerja** secara rapi dalam 3 kategori (*PDF & Tanda Tangan*, *Penataan File*, *Utilitas File*).
+- **Browser-Style Keep-Alive Tabs & Home Dashboard:** Buka beberapa modul bersamaan sebagai tab tanpa kehilangan input/hasil, disertai dashboard **Home**.
+- **Riwayat Jalur Terakhir (*Recent Paths*):** Setiap input folder/file otomatis mengingat jalur terakhir dan menyediakan tombol riwayat cepat.
+- **Titlebar Kustom & Navigasi Bahasa Murni (`ID` | `中文` | `EN`):** Pengalih bahasa animasi (*sliding pill*), **Mode Terang / Gelap**, dan tombol pintas **GitHub** & **Instagram** di footer sidebar.
 
 ---
 
-## Fitur Utama
+## Fitur Utama (8 Modul)
 
-1. **01 PDF Split & TTD (Split PDF + Tanda Tangan Otomatis)**
-   - **Split + TTD:** Memisahkan halaman PDF sumber berdasarkan kata kunci di Excel (Kolom A: kata kunci, Kolom B: nama file output) ke subfolder `Split\`, lalu menempel gambar TTD ke subfolder `Signed\`.
-   - **Mode Hanya TTD (*Toggle Switch*):** Menonaktifkan fitur split PDF dan input Excel Mapping sehingga dapat menandatangani PDF langsung ke `Folder Output\Signed\`.
-   - **Input Sumber PDF Terpadu (1 File atau 1 Folder):** Kotak *drag-and-drop* tunggal lengkap dengan tombol **File** dan **Folder** untuk memproses 1 file `.pdf` utuh maupun seluruh file `.pdf` dalam 1 folder sekaligus.
-   - **Simpan Otomatis Folder Gambar TTD:** Path folder gambar tanda tangan otomatis tersimpan di `%APPDATA%\PDF整理工具\pdf_sign_settings.json` agar tidak perlu dipilih ulang setiap kali aplikasi dibuka.
-   - **Preview & Atur Koordinat TTD Interaktif:** Tampilkan halaman PDF asli beserta posisi teks jangkar dan gambar TTD, seret kotak TTD untuk menggeser koordinat, seret sudut kanan-bawah untuk ubah ukuran, atau klik dua kali pada halaman untuk memindahkan posisi dengan koordinat PDF *real-time*.
-   - Mendukung tambah, edit, hapus, simpan, muat, dan reset aturan tanda tangan (`signature_rules.json`).
+### Grup 1: PDF & Tanda Tangan
 
-2. **02 Pindah File & Folder Excel (`mapping.xlsx`)**
-   - Membaca `mapping.xlsx` langsung via `openpyxl` (mulai baris 2, Kolom A: nama file/folder, Kolom B: folder tujuan, Kolom C: jenis `file` atau `folder` dengan deteksi otomatis bila kosong) tanpa perlu Microsoft Excel terinstal.
-   - Dilengkapi tombol **Download Mockup** (`mapping_mockup.xlsx`), pencarian otomatis `mapping.xlsx` ke folder induk, pelindung pemindahan sirkular, preview status sebelum pindah, serta ringkasan hasil nyata (*Total Baris*, *Dipindahkan*, *Tidak Ditemukan*, *Kesalahan*).
+1. **PDF Split & TTD (Split PDF + Tanda Tangan Otomatis)**
+   - **Tabel Copas Langsung + Layar Penuh:** Isi daftar pisah halaman (Kata Kunci & Nama File Output) langsung dengan salin-tempel massal dari Excel (`mapping.xlsx` tidak lagi wajib) atau impor dari Excel.
+   - **Mode Hanya TTD (*Toggle Switch*):** Menonaktifkan fitur split untuk langsung menandatangani 1 file PDF maupun seluruh PDF dalam 1 folder ke `Folder Output\Signed\`.
+   - **Brankas Gambar TTD Bawaan (*Signature Vault*):** Simpan dan pilih gambar tanda tangan langsung di dalam aplikasi (`%APPDATA%\PDF整理工具\signatures\`) tanpa perlu mengatur folder gambar eksternal lagi.
+   - **Preview & Drag-Resize Presisi:** Tampilkan halaman PDF asli, geser kotak TTD dengan garis bantu *crosshair*, ubah ukuran lewat **4 sudut** dengan opsi **Kunci Rasio Aspek** (tahan `Shift` untuk bebas sementara), atau geser presisi via keyboard **Panah** (`1 pt` / `Shift+Panah` `5 pt`).
 
-3. **03 Export Daftar File (`folderlist.txt`, `filelist.txt`, `folder_file_list.txt`)**
-   - Menghasilkan daftar teks berformat **UTF-8** dari satu folder target dengan panel preview bertab dan tombol salin teks sebelum export.
+2. **Excel ke PDF (*Print Driver* Live Preview)**
+   - Mengonversi 1 file Excel maupun seluruh folder (`.xlsx` / `.xls` / `.xlsm`) ke PDF menggunakan **Microsoft Excel / WPS COM** atau fallback otomatis berbasis `openpyxl` + `PyMuPDF`.
+   - **Live Print Preview & Pengaturan Lengkap:** Pilih orientasi (*Portrait/Landscape*), skala (*Fit Width / Fit 1 Page / Custom %*), margin (mm), perataan, dan garis grid sebelum mencetak.
+   - **Layout Kertas Kustom Tersimpan:** Buat, edit, dan simpan ukuran kertas khusus beserta preferensi margin/skala ke `%APPDATA%\PDF整理工具\excel_custom_layouts.json`.
 
-4. **04 Mapping by Logic (Tanpa Excel)**
-   - **Mode 1:** Membuat folder invoice otomatis (`PJI-{PT}-{BULAN}物资结算开票资料`) dari file bulanan mentah lewat **Tabel Alias Kode -> PT** + Regex cadangan, memindahkan file bulanan (`MOVE`), lalu otomatis menyalin (`COPY`) file tetap (konsinyasi, NPWP, dll.) dari 1, 2, 3, atau lebih jalur folder sumber (termasuk jalur jaringan UNC).
-   - **Mode 2:** Memindai subfolder yang sudah ada via patokan Regex dan menyisipkan file master yang cocok.
-   - **Prioritas Kode Majemuk (Tier 1):** Alias yang mengandung pemisah seperti `RIM-IWIP -> RIM`, `LTL-IWIP -> LTL`, atau `PJI-MXZ-26001 -> TEK` otomatis diprioritaskan di atas kode tunggal seperti `IWIP`.
-   - **Bulk Upload Excel & Download Mockup:** Mendukung **Download Mockup** (`alias_rules_mockup.xlsx`) dan **Bulk Upload Excel** pada Tabel Alias, dengan *rewrite* otomatis jika terdapat kode duplikat.
+### Grup 2: Penataan File
 
-5. **Auto-Update & Cek Versi**
-   - Pengecekan rilis terbaru ke GitHub Releases secara otomatis saat aplikasi dibuka maupun manual lewat tombol **Cek Update**.
-   - Menggunakan sertifikat sistem Windows (`truststore` + `certifi`) serta web fallback tanpa batas rate-limit API, dan mendukung peluncuran installer NSIS (`-setup.exe`) maupun Inno Setup (`_Setup.exe`).
+3. **Pindah File & Folder (`File Mover`)**
+   - Gunakan **Tabel Copas** (Nama File/Folder, Folder Tujuan, Jenis `auto`/`file`/`folder`) dengan **deteksi otomatis di disk** (*real-time badge* File / Folder / Tidak Ada) atau impor dari `mapping.xlsx` & **Download Mockup**.
+   - Dilengkapi tombol **Batalkan Pindah (`Undo`)** untuk mengembalikan file/folder yang terlanjur dipindah dalam batch terakhir.
+
+4. **Mapping by Logic (`Logic Mapper`)**
+   - **Mode 1 & Mode 2:** Buat folder invoice otomatis (`PJI-{PT}-{BULAN}物资结算开票资料`) dari file mentah lewat **Tabel Alias Kode -> PT** + Regex cadangan lalu salin file master (konsinyasi, NPWP, dll.) dari multi-jalur sumber, atau pindai subfolder yang sudah ada.
+   - **Filter & Sortir Alias + Prioritas Majemuk (Tier 1):** Cari, filter status aktif/nonaktif, sortir kode/PT, dukung prioritas kode majemuk (`RIM-IWIP -> RIM`, `LTL-IWIP -> LTL`), **Bulk Upload Excel**, **Download Mockup**, serta tombol **Batalkan Aksi (`Undo`)**.
+
+5. **Gabung Folder (`Folder Merger`)**
+   - Pilih beberapa folder sumber sekaligus (bisa pilih banyak folder di dialog atau seret folder berurutan) untuk digabung ke 1 folder tujuan.
+   - **Filter Ekstensi Dinamis:** Pindai otomatis semua ekstensi di folder sumber (`.pdf`, `.xlsx`, `.txt`, dll.) agar pengguna bisa memilih ekstensi tertentu saja, lengkap dengan pilihan `Copy` / `Move` serta penanganan bentrok (`Rename otomatis` / `Lewati` / `Timpa`).
+
+### Grup 3: Utilitas File
+
+6. **Alat Audit & Daftar (`Audit Kelengkapan` & Ekspor Daftar)**
+   - **Audit Kelengkapan Folder (`核查工具`):** Periksa apakah tiap subfolder memiliki semua dokumen wajib menggunakan aturan terstruktur yang tersimpan otomatis (`audit_rules.json`) dengan dukungan **Label Kolom**, **Kata Kunci OR (`|`)**, **Filter Ekstensi** (mis. `.pdf` vs `.xlsx`), dan **Kata Pengecualian (`!`)** agar dokumen berawalan sama seperti `销售出库` tidak tertukar dengan `双签`.
+   - **Daftar File & Folder:** Buat `folderlist.txt`, `filelist.txt`, dan `folder_file_list.txt`.
+   - **Dropdown Export (`Excel .xlsx` / `TXT .txt`):** Ekspor laporan multi-sheet Excel terformat (`Daftar_Folder`, `Daftar_File`, `Daftar_Folder_File`, `Audit_Kelengkapan`) atau file `.txt`.
+
+7. **Bulk Rename (`其他工具`)**
+   - **Mode Tabel Copas:** Tempel 2 kolom dari Excel (`Nama Lama` -> `Nama Baru`), dukung scan subfolder, pertahankan ekstensi, deteksi bentrok/duplikat, dan **Undo**.
+   - **Mode Cepat (*Quick Pattern*):** Ubah nama massal tanpa tabel dengan **Cari & Ganti teks**, **Prefix/Suffix**, **Ubah Huruf** (`UPPER`/`lower`/`Title`), **Filter Ekstensi**, serta **Penomoran Berurut**.
+
+8. **Ekstrak Data Kontrak (`Contract Extractor`)**
+   - Ekstrak rincian item barang, metadata dokumen (`No Kontrak / PO`, `Supplier / Penjual`, `Pembeli`, `Tanggal Kontrak`), dan kode PT pemilik dari kumpulan file PO / Kontrak (`.xlsx`) menjadi 1 workbook rekap terformat (`Hasil_Rekap_Kontrak` + `Log_Error_Status`).
+   - Mendukung kustomisasi kolom (`Kolom Tabel`, `Info Dokumen`, `Regex Nama File`, `Nama File`), inspeksi struktur sampel, pemindaian subfolder/multi-sheet (melewati sheet tersembunyi), deduplikasi otomatis, serta migrasi otomatis aturan (`contract_extractor_config.json`).
+
+### Auto-Update & Cek Versi
+- Pengecekan rilis terbaru ke GitHub Releases secara otomatis saat aplikasi dibuka maupun manual lewat tombol **Cek Update** menggunakan `truststore` + `certifi` dan fallback web.
 
 ---
 
 ## Cara Install (Untuk Pengguna Umum, Tanpa Python)
 
-Pengguna biasa **tidak perlu menginstal Python, Node.js, library apa pun, ataupun Microsoft Excel**.
+Pengguna biasa **tidak perlu menginstal Python, Node.js, library apa pun, ataupun Microsoft Excel** (Microsoft Excel / WPS hanya opsional untuk rendering COM di fitur Excel ke PDF).
 
 ### File Installer
-- **Dari halaman GitHub Releases:** `PDF._1.2.2_x64-setup.exe` di https://github.com/AeNzs/PDFKit/releases
-- **Hasil build lokal:** `src-tauri\target\release\bundle\nsis\PDF整理工具_1.2.2_x64-setup.exe`
+- **Dari halaman GitHub Releases:** `Waresuite_1.2.3_x64-setup.exe` (NSIS) atau `Waresuite_1.2.3_x64_en-US.msi` (MSI) di https://github.com/AeNzs/PDFKit/releases
+- **Hasil build lokal:**
+  - `src-tauri\target\release\bundle\nsis\Waresuite_1.2.3_x64-setup.exe`
+  - `src-tauri\target\release\bundle\msi\Waresuite_1.2.3_x64_en-US.msi`
 - **Kebutuhan sistem:** Windows 10 / Windows 11 (64-bit)
 
 ### Langkah Instalasi
-1. Unduh atau salin file installer **`PDF._1.2.2_x64-setup.exe`** (atau `PDF整理工具_1.2.2_x64-setup.exe`).
+1. Unduh file installer **`Waresuite_1.2.3_x64-setup.exe`** (disarankan) atau `.msi`.
 2. Klik dua kali file installer tersebut.
    - Jika muncul jendela biru **Windows Defender SmartScreen** (*"Windows protected your PC"*), klik **More info** lalu klik **Run anyway**.
-3. Ikuti wizard instalasi sampai selesai lalu buka **`PDF整理工具`** dari Desktop atau Start Menu.
+3. Ikuti wizard instalasi sampai selesai lalu buka **`Waresuite`** dari Desktop atau Start Menu.
 
 ### Lokasi Konfigurasi & Cara Uninstall
-- **Konfigurasi tersimpan otomatis di `%APPDATA%\PDF整理工具\`:**
-  - `signature_rules.json` (aturan tanda tangan Modul 01)
-  - `pdf_sign_settings.json` (lokasi Folder Gambar TTD terakhir)
-  - `logic_mapper_rules.json` (jalur sumber & Tabel Alias Modul 04)
-- **Cara uninstall:** buka **Windows Settings -> Apps -> Installed apps**, cari **`PDF整理工具`**, lalu klik **Uninstall**.
+- **Konfigurasi tersimpan otomatis di `%APPDATA%\PDF整理工具\`** (jalur lama dipertahankan demi kompatibilitas upgrade):
+  - `signature_rules.json` (aturan tanda tangan)
+  - `pdf_sign_settings.json` (pengaturan modul PDF & TTD)
+  - `signatures/` (brankas gambar TTD tersimpan)
+  - `logic_mapper_rules.json` (jalur sumber & Tabel Alias Mapping by Logic)
+  - `excel_custom_layouts.json` (layout kertas kustom Excel ke PDF)
+  - `contract_extractor_config.json` (aturan kolom & kata kunci Ekstrak Data Kontrak)
+  - `audit_rules.json` (aturan dokumen wajib Audit Kelengkapan Folder)
+- **Cara uninstall:** buka **Windows Settings -> Apps -> Installed apps**, cari **`Waresuite`**, lalu klik **Uninstall**.
 
 ---
 
@@ -80,17 +111,18 @@ npm run tauri dev
 
 ---
 
-## Build Ulang Installer (`PDF整理工具_1.2.2_x64-setup.exe`)
+## Build Ulang Installer (`Waresuite_1.2.3_x64-setup.exe`)
 
-Untuk mengompilasi Python sidecar `.exe` (`src-tauri\binaries\pdfkit-backend-x86_64-pc-windows-msvc.exe`) dan mem-build bundle installer NSIS Tauri v2:
+Untuk mengompilasi Python sidecar `.exe` (`src-tauri\binaries\pdfkit-backend-x86_64-pc-windows-msvc.exe`) dan mem-build bundle installer NSIS & MSI Tauri v2:
 
 ```powershell
 .\packaging\build_tauri.bat
 ```
 
 Hasil build tersedia di:
-- Installer NSIS: `src-tauri\target\release\bundle\nsis\PDF整理工具_1.2.2_x64-setup.exe`
-- Aplikasi & Sidecar Release: `src-tauri\target\release\pdfkit.exe` dan `src-tauri\target\release\pdfkit-backend.exe`
+- Installer NSIS: `src-tauri\target\release\bundle\nsis\Waresuite_1.2.3_x64-setup.exe`
+- Installer MSI: `src-tauri\target\release\bundle\msi\Waresuite_1.2.3_x64_en-US.msi`
+- Aplikasi Release: `src-tauri\target\release\pdfkit.exe`
 
 *(Untuk skrip build versi PySide6 + Inno Setup 6 lama, tersedia di `.\packaging\build_exe.bat`.)*
 
@@ -103,25 +135,29 @@ PDF整理工具/
 ├── backend/                     # Python NDJSON-RPC sidecar server
 │   └── sidecar_server.py
 ├── core/                        # Mesin logika Python & kamus multibahasa
-│   ├── i18n.py
-│   ├── pdf_sign.py
+│   ├── bulk_renamer.py
+│   ├── contract_extractor.py
+│   ├── excel_to_pdf.py
 │   ├── file_mover.py
+│   ├── folder_merger.py
+│   ├── i18n.py
 │   ├── list_exporter.py
 │   ├── logic_mapper.py
+│   ├── pdf_sign.py
 │   ├── updater.py
 │   └── version.py
 ├── src/                         # Antarmuka React + TypeScript + Tailwind CSS
 │   ├── App.tsx
 │   ├── index.css
-│   ├── components/              # TitleBar, Sidebar, AccordionCard, DropZoneInput, Modals
-│   ├── views/                   # 4 tampilan modul kerja (01 - 04)
-│   ├── lib/                     # Bridge IPC Tauri & kamus i18n frontend
+│   ├── components/              # TitleBar, Sidebar, TabBar, AccordionCard, DropZoneInput, Modals
+│   ├── views/                   # HomeView + 8 modul kerja
+│   ├── lib/                     # Bridge IPC, navigasi, recentPaths, i18n frontend
 │   └── types/
 ├── src-tauri/                   # Host Rust Tauri v2 & manajer proses sidecar
 │   ├── Cargo.toml
 │   ├── tauri.conf.json
 │   └── src/
-├── ui/                          # Antarmuka PySide6 (legacy parity)
+├── ui/                          # Antarmuka PySide6 (legacy)
 ├── assets/                      # Logo aplikasi (PNG & ICO)
 ├── public/                      # Aset statis frontend Vite
 ├── packaging/                   # Skrip build Tauri, PyInstaller, dan Inno Setup

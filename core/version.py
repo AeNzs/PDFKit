@@ -5,8 +5,8 @@ from __future__ import annotations
 import re
 from typing import Tuple
 
-APP_NAME = "PDF整理工具"
-APP_VERSION = "1.2.2"
+APP_NAME = "Waresuite"
+APP_VERSION = "1.2.3"
 GITHUB_REPO = "AeNzs/PDFKit"
 INSTALLER_ASSET_HINT = "setup.exe"
 

@@ -1,11 +1,26 @@
 import { useCallback, useEffect, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Sidebar } from "./components/Sidebar";
+import { TabBar } from "./components/TabBar";
 import { TitleBar } from "./components/TitleBar";
 import { UpdateModal } from "./components/UpdateModal";
 import { backendCall, isTauriRuntime } from "./lib/backend";
 import { fmt, UI_STRINGS } from "./lib/i18n";
-import type { AppInfo, LanguageCode, ModuleId, ReleaseInfo, ThemeMode } from "./types/app";
+import { getGroupForTool, NAV_TOOLS } from "./lib/navigation";
+import type {
+  AppInfo,
+  LanguageCode,
+  OpenableToolId,
+  ReleaseInfo,
+  ThemeMode,
+  ToolId,
+} from "./types/app";
+import { BulkRenameView } from "./views/BulkRenameView";
+import { ContractExtractorView } from "./views/ContractExtractorView";
+import { ExcelToPdfView } from "./views/ExcelToPdfView";
 import { FileMoverView } from "./views/FileMoverView";
+import { FolderMergerView } from "./views/FolderMergerView";
+import { HomeView } from "./views/HomeView";
 import { ListExporterView } from "./views/ListExporterView";
 import { LogicMapperView } from "./views/LogicMapperView";
 import { PdfSignView } from "./views/PdfSignView";
@@ -13,11 +28,12 @@ import { PdfSignView } from "./views/PdfSignView";
 export function App() {
   const [lang, setLang] = useState<LanguageCode>("id");
   const [theme, setTheme] = useState<ThemeMode>("light");
-  const [activeModule, setActiveModule] = useState<ModuleId>("pdf_sign");
+  const [openTabs, setOpenTabs] = useState<OpenableToolId[]>(["pdf_sign"]);
+  const [activeTab, setActiveTab] = useState<ToolId>("pdf_sign");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const [appInfo, setAppInfo] = useState<AppInfo>({
-    version: "1.2.2",
+    version: "1.2.3",
     repo: "AeNzs/PDFKit",
     watermark: "by 许开能",
     signature_config_path: "",
@@ -42,7 +58,11 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.lang = lang;
-  }, [lang]);
+    document.title = t.appTitle;
+    if (isTauriRuntime()) {
+      getCurrentWindow().setTitle(t.appTitle).catch(() => {});
+    }
+  }, [lang, t.appTitle]);
 
   const checkUpdates = useCallback(
     async (manual: boolean) => {
@@ -89,18 +109,42 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const breadcrumbMap: Record<ModuleId, string> = {
-    pdf_sign: t.navPdfSign,
-    file_mover: t.navFileMover,
-    list_export: t.navListExport,
-    logic_mapper: t.navLogicMapper,
-  };
+  const handleOpenTool = useCallback((toolId: OpenableToolId) => {
+    setOpenTabs((prev) => (prev.includes(toolId) ? prev : [...prev, toolId]));
+    setActiveTab(toolId);
+  }, []);
+
+  const handleCloseTab = useCallback(
+    (toolId: OpenableToolId) => {
+      setOpenTabs((prev) => {
+        const idx = prev.indexOf(toolId);
+        if (idx === -1) return prev;
+        const next = prev.filter((item) => item !== toolId);
+        if (activeTab === toolId) {
+          const fallback = next[Math.min(idx, next.length - 1)] ?? "home";
+          setActiveTab(fallback);
+        }
+        return next;
+      });
+    },
+    [activeTab]
+  );
+
+  const handleCloseAllTabs = useCallback(() => {
+    setOpenTabs([]);
+    setActiveTab("home");
+  }, []);
+
+  const activeGroup = activeTab === "home" ? undefined : getGroupForTool(activeTab);
+  const breadcrumbGroup = activeGroup ? activeGroup.getLabel(t) : undefined;
+  const breadcrumb = activeTab === "home" ? t.navHome : NAV_TOOLS[activeTab].getLabel(t);
 
   return (
     <div className="h-screen w-screen flex flex-col bg-[#F8FAFC] dark:bg-[#0B1114] text-[#0F172A] dark:text-[#F1F8FA] overflow-hidden">
       <TitleBar
         t={t}
-        breadcrumb={breadcrumbMap[activeModule]}
+        breadcrumbGroup={breadcrumbGroup}
+        breadcrumb={breadcrumb}
         lang={lang}
         onLangChange={setLang}
         theme={theme}
@@ -112,28 +156,46 @@ export function App() {
       <div className="flex-1 min-h-0 flex">
         <Sidebar
           t={t}
-          activeModule={activeModule}
-          onSelectModule={setActiveModule}
+          activeTab={activeTab}
+          openTabs={openTabs}
+          onOpenTool={handleOpenTool}
           collapsed={sidebarCollapsed}
           onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
           version={appInfo.version}
-          watermark={appInfo.watermark}
+          repo={appInfo.repo}
         />
 
-        <main className="flex-1 min-w-0 overflow-y-auto p-5 md:p-6">
-          <div className="max-w-5xl mx-auto">
-            {activeModule === "pdf_sign" && (
-              <PdfSignView t={t} watermark={appInfo.watermark} />
-            )}
-            {activeModule === "file_mover" && (
-              <FileMoverView t={t} watermark={appInfo.watermark} />
-            )}
-            {activeModule === "list_export" && <ListExporterView t={t} />}
-            {activeModule === "logic_mapper" && (
-              <LogicMapperView t={t} watermark={appInfo.watermark} />
-            )}
-          </div>
-        </main>
+        <div className="flex-1 min-w-0 flex flex-col">
+          <TabBar
+            t={t}
+            openTabs={openTabs}
+            activeTab={activeTab}
+            onSelectTab={setActiveTab}
+            onCloseTab={handleCloseTab}
+            onCloseAll={handleCloseAllTabs}
+          />
+
+          <main className="flex-1 min-w-0 overflow-y-auto p-5 md:p-6">
+            <div className="max-w-5xl mx-auto">
+              {activeTab === "home" && (
+                <HomeView t={t} openTabs={openTabs} onOpenTool={handleOpenTool} />
+              )}
+
+              {openTabs.map((tabId) => (
+                <div key={tabId} className={activeTab === tabId ? "block" : "hidden"}>
+                  {tabId === "pdf_sign" && <PdfSignView t={t} />}
+                  {tabId === "excel_to_pdf" && <ExcelToPdfView t={t} />}
+                  {tabId === "file_mover" && <FileMoverView t={t} />}
+                  {tabId === "logic_mapper" && <LogicMapperView t={t} />}
+                  {tabId === "folder_merger" && <FolderMergerView t={t} />}
+                  {tabId === "list_export" && <ListExporterView t={t} />}
+                  {tabId === "bulk_rename" && <BulkRenameView t={t} />}
+                  {tabId === "contract_extractor" && <ContractExtractorView t={t} />}
+                </div>
+              ))}
+            </div>
+          </main>
+        </div>
       </div>
 
       {updateToast && (
