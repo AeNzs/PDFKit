@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Eye, FolderOpen, Play, RotateCcw, Table2, Wand2 } from "lucide-react";
+import { Eye, FileText, Folder, FolderOpen, Play, RotateCcw, Table2, Wand2 } from "lucide-react";
 import { AccordionCard } from "../components/AccordionCard";
 import { DropZoneInput } from "../components/DropZoneInput";
 import {
@@ -20,6 +20,7 @@ import type {
   RenameEntry,
   RenameMappingRow,
   RenamePatternRules,
+  RenameTargetType,
   UndoRenameRecord,
 } from "../types/app";
 
@@ -51,6 +52,7 @@ const DEFAULT_PATTERN_RULES: RenamePatternRules = {
 export function BulkRenameView({ t }: BulkRenameViewProps) {
   const [targetDir, setTargetDir] = usePersistedPath("rename_target");
   const [renameMode, setRenameMode] = useState<"table" | "quick">("table");
+  const [targetType, setTargetType] = useState<RenameTargetType>("files");
   const [patternRules, setPatternRules] = useState<RenamePatternRules>(DEFAULT_PATTERN_RULES);
   const [includeSubfolders, setIncludeSubfolders] = useState(false);
   const [keepExtension, setKeepExtension] = useState(true);
@@ -106,12 +108,14 @@ export function BulkRenameView({ t }: BulkRenameViewProps) {
               rules: patternRules,
               include_subfolders: includeSubfolders,
               keep_extension: keepExtension,
+              target_type: targetType,
             })
           : await backendCall<{ entries: RenameEntry[] }>("rename.preview", {
               target_dir: targetDir,
               rows: payloadRows,
               include_subfolders: includeSubfolders,
               keep_extension: keepExtension,
+              target_type: targetType,
             });
       setEntries(res.entries || []);
       setStatus({ kind: "idle", text: `${t.stateIdle} (${res.entries?.length || 0})` });
@@ -227,13 +231,13 @@ export function BulkRenameView({ t }: BulkRenameViewProps) {
     {
       key: "old_name",
       label: t.renameColOld,
-      placeholder: "dokumen_lama.pdf",
+      placeholder: targetType === "folders" ? "Folder_Lama" : "dokumen_lama.pdf",
       mono: true,
     },
     {
       key: "new_name",
       label: t.renameColNew,
-      placeholder: "dokumen_baru.pdf",
+      placeholder: targetType === "folders" ? "Folder_Baru" : "dokumen_baru.pdf",
       mono: true,
     },
   ];
@@ -247,7 +251,6 @@ export function BulkRenameView({ t }: BulkRenameViewProps) {
         <p className="text-xs text-[#475569] dark:text-[#94B4BC] mt-1">{t.renameDesc}</p>
       </div>
 
-      {/* Primary Form Card */}
       <section className="rounded-2xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-white dark:bg-[#111A1E] p-4 shadow-xs space-y-3.5">
         <DropZoneInput
           label={t.renameLblFolder}
@@ -261,32 +264,66 @@ export function BulkRenameView({ t }: BulkRenameViewProps) {
           recentLabel={t.recentPathsTitle}
         />
 
-        {/* Mode Switcher: Paste Table vs Quick Pattern */}
-        <div className="inline-flex p-1 rounded-xl bg-[#F8FAFC] dark:bg-[#0E1619] border border-[#E2E8F0] dark:border-[#1E2D33]">
-          <button
-            type="button"
-            onClick={() => setRenameMode("table")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              renameMode === "table"
-                ? "bg-[#85D1DB] text-[#0F172A] shadow-xs"
-                : "text-[#475569] dark:text-[#94B4BC]"
-            }`}
-          >
-            <Table2 className="w-3.5 h-3.5" />
-            <span>{t.renameTabTable}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setRenameMode("quick")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              renameMode === "quick"
-                ? "bg-[#85D1DB] text-[#0F172A] shadow-xs"
-                : "text-[#475569] dark:text-[#94B4BC]"
-            }`}
-          >
-            <Wand2 className="w-3.5 h-3.5" />
-            <span>{t.renameTabQuick}</span>
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex p-1 rounded-xl bg-[#F8FAFC] dark:bg-[#0E1619] border border-[#E2E8F0] dark:border-[#1E2D33]">
+            <button
+              type="button"
+              onClick={() => setRenameMode("table")}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                renameMode === "table"
+                  ? "bg-brand-primary text-[#0F172A] shadow-xs"
+                  : "text-[#475569] dark:text-[#94B4BC]"
+              }`}
+            >
+              <Table2 className="w-3.5 h-3.5" />
+              <span>{t.renameTabTable}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setRenameMode("quick")}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                renameMode === "quick"
+                  ? "bg-brand-primary text-[#0F172A] shadow-xs"
+                  : "text-[#475569] dark:text-[#94B4BC]"
+              }`}
+            >
+              <Wand2 className="w-3.5 h-3.5" />
+              <span>{t.renameTabQuick}</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-semibold text-[#475569] dark:text-[#94B4BC]">
+              {t.renameTargetLbl}:
+            </span>
+            <div className="inline-flex p-1 rounded-xl bg-[#F8FAFC] dark:bg-[#0E1619] border border-[#E2E8F0] dark:border-[#1E2D33]">
+              {(
+                [
+                  { id: "files", label: t.renameTargetFiles, icon: FileText },
+                  { id: "folders", label: t.renameTargetFolders, icon: Folder },
+                  { id: "both", label: t.renameTargetBoth, icon: FolderOpen },
+                ] as const
+              ).map((opt) => {
+                const Icon = opt.icon;
+                const active = targetType === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setTargetType(opt.id)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                      active
+                        ? "bg-brand-primary text-[#0F172A] shadow-xs"
+                        : "text-[#475569] dark:text-[#94B4BC]"
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -298,7 +335,11 @@ export function BulkRenameView({ t }: BulkRenameViewProps) {
               description={t.renameChkSubfoldersHint}
             />
           </div>
-          <div className="p-2.5 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619]">
+          <div
+            className={`p-2.5 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] transition-opacity ${
+              targetType === "folders" ? "opacity-50 pointer-events-none" : ""
+            }`}
+          >
             <ToggleSwitch
               checked={keepExtension}
               onChange={setKeepExtension}
@@ -334,7 +375,7 @@ export function BulkRenameView({ t }: BulkRenameViewProps) {
                       : bad
                       ? "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200"
                       : good
-                      ? "bg-[#B3EBF2]/75 text-[#0F172A] dark:bg-[#163038] dark:text-[#85D1DB]"
+                      ? "bg-brand-soft/75 text-[#0F172A] dark:bg-brand-dark-soft dark:text-brand-primary"
                       : "bg-[#F1F5F9] text-[#475569] dark:bg-[#162227] dark:text-[#94B4BC]"
                   }`}
                 >
@@ -423,12 +464,17 @@ export function BulkRenameView({ t }: BulkRenameViewProps) {
                 </select>
               </label>
 
-              <label className="block space-y-1">
+              <label
+                className={`block space-y-1 ${
+                  targetType === "folders" ? "opacity-50 pointer-events-none" : ""
+                }`}
+              >
                 <span className="font-semibold text-[#475569] dark:text-[#94B4BC]">
                   {t.renameFilterExtLbl}
                 </span>
                 <input
                   type="text"
+                  disabled={targetType === "folders"}
                   placeholder="pdf, xlsx"
                   value={patternRules.filter_ext}
                   onChange={(e) =>
@@ -534,7 +580,7 @@ export function BulkRenameView({ t }: BulkRenameViewProps) {
               type="button"
               disabled={!targetDir.trim()}
               onClick={() => backendCall("fs.open_path", { path: targetDir }).catch(() => {})}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30] disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-brand-tint/40 dark:hover:bg-[#192A30] disabled:opacity-40"
             >
               <FolderOpen className="w-3.5 h-3.5" />
               <span>{t.btnOpenFolder}</span>
@@ -560,7 +606,7 @@ export function BulkRenameView({ t }: BulkRenameViewProps) {
               type="button"
               disabled={running}
               onClick={() => void handlePreview()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#B3EBF2]/70 dark:bg-[#173138] text-[#0F172A] dark:text-[#85D1DB] hover:bg-[#B3EBF2] dark:hover:bg-[#1E404A]"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-soft/70 dark:bg-[#173138] text-[#0F172A] dark:text-brand-primary hover:bg-brand-soft dark:hover:bg-[#1E404A]"
             >
               <Eye className="w-3.5 h-3.5" />
               <span>{t.renameBtnPreview}</span>
@@ -570,7 +616,7 @@ export function BulkRenameView({ t }: BulkRenameViewProps) {
               type="button"
               disabled={running}
               onClick={() => void handleRun()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#85D1DB] text-[#0F172A] hover:brightness-95 disabled:opacity-50 transition-all duration-200 ease-out dark:shadow-[0_0_16px_rgba(133,209,219,0.22)]"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-brand-primary text-[#0F172A] hover:brightness-95 disabled:opacity-50 transition-all duration-200 ease-out dark:shadow-[0_0_16px_rgba(133,209,219,0.22)]"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
               <span>{t.renameBtnRun}</span>
@@ -579,7 +625,6 @@ export function BulkRenameView({ t }: BulkRenameViewProps) {
         </div>
       </section>
 
-      {/* Accordion Output (Collapsed by default, auto-expands on Preview / Run) */}
       <AccordionCard
         title={t.renameAccordionPreview}
         icon={<Table2 className="w-4 h-4" />}
@@ -618,7 +663,7 @@ export function BulkRenameView({ t }: BulkRenameViewProps) {
                   ? "bg-[#B6F2D1] text-[#064E3B] border-[#86E3B4]"
                   : status.kind === "error"
                   ? "bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-200 border-rose-200 dark:border-rose-800"
-                  : "bg-[#C9FDF2]/45 dark:bg-[#162B31] text-[#0F172A] dark:text-[#85D1DB] border-[#85D1DB]/40"
+                  : "bg-brand-tint/45 dark:bg-[#162B31] text-[#0F172A] dark:text-brand-primary border-brand-primary/40"
               }`}
             >
               {status.text}
@@ -628,7 +673,7 @@ export function BulkRenameView({ t }: BulkRenameViewProps) {
           {running && (
             <div className="h-2 rounded-full bg-[#E2E8F0] dark:bg-[#1E2D33] overflow-hidden">
               <div
-                className="h-full bg-[#85D1DB] transition-all duration-200"
+                className="h-full bg-brand-primary transition-all duration-200"
                 style={{ width: `${progress}%` }}
               />
             </div>
@@ -644,6 +689,7 @@ export function BulkRenameView({ t }: BulkRenameViewProps) {
                 <thead className="sticky top-0 bg-[#F8FAFC] dark:bg-[#142025] border-b border-[#E2E8F0] dark:border-[#1E2D33] text-[#475569] dark:text-[#94B4BC]">
                   <tr>
                     <th className="py-2 px-2.5">{t.moverColRow}</th>
+                    <th className="py-2 px-2.5">{t.renameColType}</th>
                     <th className="py-2 px-2.5">{t.renameColSubfolder}</th>
                     <th className="py-2 px-2.5">{t.renameColOld}</th>
                     <th className="py-2 px-2.5">{t.renameColResolvedNew}</th>
@@ -652,8 +698,26 @@ export function BulkRenameView({ t }: BulkRenameViewProps) {
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0]/70 dark:divide-[#1E2D33]">
                   {entries.map((e, i) => (
-                    <tr key={i} className="hover:bg-[#C9FDF2]/25 dark:hover:bg-[#16252B]">
+                    <tr key={i} className="hover:bg-brand-tint/25 dark:hover:bg-[#16252B]">
                       <td className="py-2 px-2.5 font-mono">{e.row}</td>
+                      <td className="py-2 px-2.5">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10.5px] font-semibold ${
+                            e.item_type === "folder"
+                              ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
+                              : "bg-[#F1F5F9] text-[#475569] dark:bg-[#162227] dark:text-[#94B4BC]"
+                          }`}
+                        >
+                          {e.item_type === "folder" ? (
+                            <Folder className="w-3 h-3" />
+                          ) : (
+                            <FileText className="w-3 h-3" />
+                          )}
+                          <span>
+                            {e.item_type === "folder" ? t.renameTypeFolder : t.renameTypeFile}
+                          </span>
+                        </span>
+                      </td>
                       <td className="py-2 px-2.5 font-mono text-[11px] text-[#475569] dark:text-[#94B4BC]">
                         {e.rel_dir || "."}
                       </td>
@@ -670,7 +734,7 @@ export function BulkRenameView({ t }: BulkRenameViewProps) {
                                   e.status
                                 )
                               ? "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200"
-                              : "bg-[#B3EBF2]/60 text-[#0F172A] dark:bg-[#162C33] dark:text-[#85D1DB]"
+                              : "bg-brand-soft/60 text-[#0F172A] dark:bg-[#162C33] dark:text-brand-primary"
                           }`}
                         >
                           {statusLabel(e.status)}

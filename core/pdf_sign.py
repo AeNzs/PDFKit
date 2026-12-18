@@ -426,11 +426,49 @@ def resolve_image_path(signature_dir: str, image_name: str) -> str:
     return in_vault
 
 
+_ANCHOR_SEARCH_FLAGS = pymupdf.TEXTFLAGS_SEARCH & ~pymupdf.TEXT_DEHYPHENATE
+
+
+def find_anchor_rects(page: pymupdf.Page, anchor: str) -> List[pymupdf.Rect]:
+    """Locate anchor text rects safely without MuPDF TEXT_DEHYPHENATE index-shift bugs."""
+    cleaned = str(anchor or "").strip()
+    if not cleaned:
+        return []
+
+    rects = page.search_for(cleaned, flags=_ANCHOR_SEARCH_FLAGS)
+    if rects:
+        return rects
+
+    rects = page.search_for(cleaned, flags=0)
+    if rects:
+        return rects
+
+    norm_anchor = normalize_text(cleaned)
+    if not norm_anchor:
+        return []
+
+    text_dict = page.get_text("dict", flags=_ANCHOR_SEARCH_FLAGS)
+    for block in text_dict.get("blocks", []):
+        for line in block.get("lines", []):
+            spans = line.get("spans", [])
+            for span in spans:
+                if norm_anchor in normalize_text(span.get("text", "")):
+                    bbox = span.get("bbox")
+                    if bbox:
+                        return [pymupdf.Rect(bbox)]
+            line_text = " ".join(str(s.get("text", "")) for s in spans)
+            if norm_anchor in normalize_text(line_text):
+                bbox = line.get("bbox")
+                if bbox:
+                    return [pymupdf.Rect(bbox)]
+    return []
+
+
 def insert_signature_by_text(page: pymupdf.Page, rule: Dict[str, Any], image_path: str) -> bool:
     anchor = str(rule.get("anchor", ""))
     if not anchor:
         return False
-    rects = page.search_for(anchor)
+    rects = find_anchor_rects(page, anchor)
     if not rects:
         return False
 
@@ -482,6 +520,7 @@ def sign_pdf(
                     "rule": rule,
                     "image_path": image_path,
                     "count": 0,
+                    "missed_pages": [],
                 }
             )
 
@@ -498,6 +537,8 @@ def sign_pdf(
                     inserted = insert_signature_by_text(page, rule, item["image_path"])
                 if inserted:
                     item["count"] += 1
+                elif base != "coordinate":
+                    item["missed_pages"].append(page_number + 1)
 
         doc.save(signed_path, garbage=4, deflate=True)
     finally:
@@ -510,6 +551,11 @@ def sign_pdf(
         else:
             target = str(rule.get("anchor", ""))
         log(f"[SIGN] {os.path.basename(signed_path)} | Rule {item['index']} | {target} | {item['count']} page(s)")
+        missed = item.get("missed_pages") or []
+        if missed:
+            shown = ", ".join(str(p) for p in missed[:15])
+            extra = f" (+{len(missed) - 15} more)" if len(missed) > 15 else ""
+            log(f"[WARN] {os.path.basename(signed_path)} | Rule {item['index']} | {target} | missed page(s): {shown}{extra}")
 
 
 def _unique_output_pdf_path(target_dir: str, base_filename: str, src_path: Optional[str] = None) -> str:
@@ -674,7 +720,7 @@ def render_pdf_preview_page(
                     status = "coord"
                     pdf_rect_dict = {"x": off_x, "y": off_y, "width": width, "height": height}
                 else:
-                    found = page.search_for(anchor) if anchor else []
+                    found = find_anchor_rects(page, anchor) if anchor else []
                     if found:
                         r = found[0]
                         anchor_rect_dict = {

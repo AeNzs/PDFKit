@@ -2,7 +2,6 @@ import type { LanguageCode } from "../types/app";
 
 export interface UiDictionary {
   appTitle: string;
-  appSubtitle: string;
   navSection: string;
   navHome: string;
   navGroupPdf: string;
@@ -11,7 +10,6 @@ export interface UiDictionary {
   navPdfSign: string;
   navExcelPdf: string;
   navFileMover: string;
-  navListExport: string;
   navAuditTool: string;
   navOtherTool: string;
   navLogicMapper: string;
@@ -21,7 +19,14 @@ export interface UiDictionary {
   homeTitle: string;
   homeSubtitle: string;
   homeOpenBadge: string;
-  homeLaunchHint: string;
+  homePinnedTitle: string;
+  homeRecentTitle: string;
+  homeRecentEmpty: string;
+  homePinTool: string;
+  homeUnpinTool: string;
+  homeAllToolsTitle: string;
+  homeQuickTheme: string;
+  homeQuickAi: string;
 
   // Reusable Paste Table
   tblPasteBtn: string;
@@ -38,7 +43,6 @@ export interface UiDictionary {
   tblPasteHintShort: string;
   themeLight: string;
   themeDark: string;
-  langLabel: string;
   btnCheckUpdate: string;
   btnCheckingUpdate: string;
   btnOpenFolder: string;
@@ -53,11 +57,7 @@ export interface UiDictionary {
   stateDone: string;
   stateError: string;
   logTitle: string;
-  yes: string;
-  no: string;
-  dropHintFile: string;
   dropHintFolder: string;
-  dropHintPdfAny: string;
 
   // Module 01
   pdfTitle: string;
@@ -66,7 +66,6 @@ export interface UiDictionary {
   phPdfSourceAny: string;
   lblExcelSplit: string;
   lblOutputDir: string;
-  lblSigDir: string;
   chkSignOnly: string;
   chkSignOnlyHint: string;
   btnPreviewSign: string;
@@ -93,9 +92,6 @@ export interface UiDictionary {
   colActions: string;
   valText: string;
   valCoord: string;
-  valPageAll: string;
-  valPageFirst: string;
-  valPageLast: string;
   rulesEmpty: string;
   pdfBadgeFiles: string;
   pdfDoneSplit: string;
@@ -136,7 +132,6 @@ export interface UiDictionary {
   moverDesc: string;
   lblRootFolder: string;
   lblMappingExcel: string;
-  btnAutoFind: string;
   btnDownloadMockup: string;
   btnLoadPreview: string;
   btnRunMove: string;
@@ -169,14 +164,13 @@ export interface UiDictionary {
   optFileList: string;
   optFolderFileList: string;
   btnPreviewExport: string;
-  btnRunExport: string;
   exportAccordionPreview: string;
   exportEmptyPreview: string;
   exportEmptyContent: string;
   exportCopyBtn: string;
   exportCopied: string;
 
-  // Module 03 (其他工具): Bulk Rename
+  // Module 03: Bulk Rename
   renameTitle: string;
   renameDesc: string;
   renameLblFolder: string;
@@ -184,6 +178,13 @@ export interface UiDictionary {
   renameChkSubfoldersHint: string;
   renameChkKeepExt: string;
   renameChkKeepExtHint: string;
+  renameTargetLbl: string;
+  renameTargetFiles: string;
+  renameTargetFolders: string;
+  renameTargetBoth: string;
+  renameColType: string;
+  renameTypeFile: string;
+  renameTypeFolder: string;
   renameMappingTitle: string;
   renameColOld: string;
   renameColNew: string;
@@ -296,7 +297,6 @@ export interface UiDictionary {
   mergeBtnScan: string;
   mergeBtnClearSources: string;
   mergeSourcesEmpty: string;
-  mergeSourcesDropHint: string;
   mergeSourcesQuickAddPh: string;
   mergeBtnQuickAdd: string;
   mergeLblDestDir: string;
@@ -380,7 +380,7 @@ export interface UiDictionary {
   epPreviewTitle: string;
   epPreviewEmpty: string;
   epPreviewLoading: string;
-  epEngineLabel: string;
+  epZoomFit: string;
   epDoneSummary: string;
   epModalTitle: string;
   epModalName: string;
@@ -400,6 +400,7 @@ export interface UiDictionary {
   ceScanSubfolders: string;
   ceAllSheets: string;
   ceFlattenNewlines: string;
+  ceIgnoreYellow: string;
   ceInspectSampleBtn: string;
   cePreviewBtn: string;
   ceExportBtn: string;
@@ -463,7 +464,6 @@ export interface UiDictionary {
 
   // Recent paths, Undo, Quick Rename, Folder Audit, Signature Preview enhancements
   recentPathsTitle: string;
-  recentPathsClear: string;
   moverBtnUndo: string;
   moverUndoDone: string;
   logicBtnUndo: string;
@@ -494,7 +494,6 @@ export interface UiDictionary {
   exportFormatTxt: string;
   exportDropdownBtn: string;
   auditReqDocsLbl: string;
-  auditReqDocsPh: string;
   auditAddDocBtn: string;
   auditScanSubfolders: string;
   auditRunBtn: string;
@@ -536,12 +535,73 @@ export interface UiDictionary {
   updateBtnNow: string;
   updateUpToDate: string;
   updateNoRelease: string;
+
+  // Global AI Model & Contract Formatting
+  navAiModel: string;
+  aiModalTitle: string;
+  aiModalDesc: string;
+  aiApiKeyLabel: string;
+  aiApiKeyPh: string;
+  aiApiKeyHint: string;
+  aiModelLabel: string;
+  aiCustomModelLabel: string;
+  aiCustomModelPh: string;
+  aiTestBtn: string;
+  aiTesting: string;
+  aiTestOk: string;
+  aiSaveBtn: string;
+  aiSaved: string;
+  aiConfigured: string;
+  aiNotConfigured: string;
+  ceFormattingBtn: string;
+  ceFormatAi: string;
+  ceFormatOffline: string;
+  ceFormatReset: string;
+  ceSaveFormattedBtn: string;
+  ceFormatDoneAi: string;
+  ceFormatDoneOffline: string;
+  ceAiKeyMissing: string;
+
+  // Unified Settings & Accent Themes
+  navSettings: string;
+  settingsTitle: string;
+  settingsTabAppearance: string;
+  settingsTabAbout: string;
+  settingsThemeMode: string;
+  settingsAccentColor: string;
+  settingsAccentDesc: string;
+  settingsLanguage: string;
+  settingsAboutDesc: string;
+  settingsVersionLabel: string;
+  settingsLinksLabel: string;
+  accentAqua: string;
+  accentRose: string;
+  accentSand: string;
+  accentSage: string;
+  accentViolet: string;
+  accentStone: string;
+  settingsFontFamily: string;
+  settingsFontSize: string;
+  fontSystem: string;
+  fontJakarta: string;
+  fontCjk: string;
+  fontMono: string;
+  fontSizeCompact: string;
+  fontSizeNormal: string;
+  fontSizeLarge: string;
+  aiRefreshModelsBtn: string;
+  aiRefreshingModels: string;
+  aiRefreshedCount: string;
+  aiUsageTitle: string;
+  aiUsageSummary: string;
+  aiUsageNote: string;
+  aiOpenQuotaBtn: string;
+  aiRateLimitBadge: string;
 }
 
 export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
   id: {
     appTitle: "Waresuite",
-    appSubtitle: "Utilitas PDF, Pindah File, dan Daftar Dokumen",
     navSection: "MODUL KERJA",
     navHome: "Home",
     navGroupPdf: "PDF & Tanda Tangan",
@@ -550,9 +610,8 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     navPdfSign: "PDF Split & TTD",
     navExcelPdf: "Excel ke PDF",
     navFileMover: "Pindah File & Folder",
-    navListExport: "Alat Audit & Daftar",
     navAuditTool: "Alat Audit & Daftar",
-    navOtherTool: "Alat Lainnya · Bulk Rename",
+    navOtherTool: "Bulk Rename",
     navLogicMapper: "Mapping by Logic",
     navFolderMerger: "Gabung Folder",
     navContractExtract: "Ekstrak Data Kontrak",
@@ -560,7 +619,14 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     homeTitle: "Pusat Alat Kerja",
     homeSubtitle: "Pilih modul dari menu dropdown di kiri atau klik kartu di bawah untuk membuka tab kerja.",
     homeOpenBadge: "Tab Aktif",
-    homeLaunchHint: "Klik untuk membuka",
+    homePinnedTitle: "Tool Favorit",
+    homeRecentTitle: "Folder & File Terakhir",
+    homeRecentEmpty: "Belum ada riwayat folder. Buka salah satu tool untuk mulai bekerja.",
+    homePinTool: "Sematkan ke Favorit",
+    homeUnpinTool: "Lepas dari Favorit",
+    homeAllToolsTitle: "Semua Modul Kerja",
+    homeQuickTheme: "Tema Warna",
+    homeQuickAi: "AI Model",
 
     tblPasteBtn: "Tempel Excel",
     tblAddRow: "Tambah Baris",
@@ -576,7 +642,6 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     tblPasteHintShort: "Ctrl+V langsung dari Excel",
     themeLight: "Mode Terang",
     themeDark: "Mode Gelap",
-    langLabel: "Bahasa",
     btnCheckUpdate: "Cek Update",
     btnCheckingUpdate: "Mengecek...",
     btnOpenFolder: "Buka Folder",
@@ -591,11 +656,7 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     stateDone: "Selesai.",
     stateError: "Terjadi kesalahan.",
     logTitle: "Log Proses & Progres",
-    yes: "Ya",
-    no: "Tidak",
-    dropHintFile: "Seret file atau klik Pilih...",
     dropHintFolder: "Seret folder atau klik Pilih...",
-    dropHintPdfAny: "Seret 1 file .pdf atau 1 folder PDF ke sini",
 
     pdfTitle: "PDF Split & Tanda Tangan Otomatis",
     pdfDesc: "Pecah PDF lewat tabel paste langsung lalu tempel TTD otomatis, atau aktifkan Hanya TTD untuk menandatangani 1 file maupun seluruh folder PDF.",
@@ -603,7 +664,6 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     phPdfSourceAny: "Pilih 1 file .pdf atau 1 folder berisi file .pdf",
     lblExcelSplit: "Excel Mapping",
     lblOutputDir: "Folder Output",
-    lblSigDir: "Folder Gambar TTD",
     chkSignOnly: "Hanya TTD (nonaktifkan Split PDF)",
     chkSignOnlyHint: "Tabel Split Mapping dinonaktifkan; hasil disimpan ke Folder Output\\Signed.",
     btnPreviewSign: "Preview Posisi TTD",
@@ -630,9 +690,6 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     colActions: "Aksi",
     valText: "Teks",
     valCoord: "Koordinat",
-    valPageAll: "Semua",
-    valPageFirst: "Pertama",
-    valPageLast: "Terakhir",
     rulesEmpty: "Belum ada aturan tanda tangan.",
     pdfBadgeFiles: "{count} file PDF terdeteksi",
     pdfDoneSplit: "Split + TTD selesai ({count} file) -> {signed_dir}",
@@ -670,7 +727,6 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     moverDesc: "Paste langsung 2 kolom (Nama Item + Folder Tujuan) atau 3 kolom dari Excel; jenis File/Folder otomatis terdeteksi di Folder Root.",
     lblRootFolder: "Folder Root",
     lblMappingExcel: "File Mapping (.xlsx)",
-    btnAutoFind: "Cari mapping.xlsx",
     btnDownloadMockup: "Download Mockup",
     btnLoadPreview: "Muat Preview",
     btnRunMove: "Pindahkan Item",
@@ -702,20 +758,26 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     optFileList: "filelist.txt (Daftar .pdf, .xls, .xlsx di root)",
     optFolderFileList: "folder_file_list.txt (Subfolder beserta isinya)",
     btnPreviewExport: "Preview Isi",
-    btnRunExport: "Export File .txt",
     exportAccordionPreview: "Preview Hasil Teks",
     exportEmptyPreview: "Klik Preview Isi atau Export File .txt untuk melihat hasil.",
     exportEmptyContent: "(kosong)",
     exportCopyBtn: "Salin Teks",
     exportCopied: "Tersalin",
 
-    renameTitle: "Alat Lainnya · Bulk Rename File",
+    renameTitle: "Bulk Rename File & Folder",
     renameDesc: "Ubah nama banyak file sekaligus via copy-paste tabel dari Excel dengan pengecekan konflik dan dukungan subfolder.",
     renameLblFolder: "Folder Target",
     renameChkSubfolders: "Sertakan file di dalam subfolder",
     renameChkSubfoldersHint: "Cari dan ubah nama file secara rekursif hingga seluruh subfolder di dalamnya.",
     renameChkKeepExt: "Pertahankan ekstensi asli otomatis",
     renameChkKeepExtHint: "Jika Nama Baru tidak menulis ekstensi (.pdf/.xlsx), ekstensi lama dipertahankan otomatis.",
+    renameTargetLbl: "Target Rename",
+    renameTargetFiles: "File saja",
+    renameTargetFolders: "Folder saja",
+    renameTargetBoth: "File & Folder",
+    renameColType: "Jenis",
+    renameTypeFile: "File",
+    renameTypeFolder: "Folder",
     renameMappingTitle: "Tabel Mapping Rename (Copy-Paste dari Excel)",
     renameColOld: "Nama File Lama",
     renameColNew: "Nama File Baru",
@@ -826,7 +888,6 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     mergeBtnScan: "Scan Ulang",
     mergeBtnClearSources: "Bersihkan",
     mergeSourcesEmpty: "Belum ada folder sumber. Klik Tambah Folder, Ambil Subfolder, atau seret folder ke sini.",
-    mergeSourcesDropHint: "Seret folder ke area ini atau klik tombol di atas untuk menambah beberapa folder sekaligus.",
     mergeSourcesQuickAddPh: "Tempel path folder lalu tekan Enter...",
     mergeBtnQuickAdd: "Tambah",
     mergeLblDestDir: "Folder Tujuan Gabungan",
@@ -909,7 +970,7 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     epPreviewTitle: "Preview Cetak PDF",
     epPreviewEmpty: "Pilih file Excel lalu klik Preview Cetak untuk melihat tampilan halaman sebelum ekspor.",
     epPreviewLoading: "Merender preview halaman...",
-    epEngineLabel: "Engine",
+    epZoomFit: "Pas Layar",
     epDoneSummary: "Selesai: {count} file PDF dibuat -> {output_dir}",
     epModalTitle: "Layout Kertas Custom",
     epModalName: "Nama Layout",
@@ -928,6 +989,7 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     ceScanSubfolders: "Scan Subfolder",
     ceAllSheets: "Semua Sheet",
     ceFlattenNewlines: "Rapikan Baris Baru",
+    ceIgnoreYellow: "Abaikan Baris Kuning",
     ceInspectSampleBtn: "Cek Struktur Sampel",
     cePreviewBtn: "Preview Ekstrak",
     ceExportBtn: "Ekstrak & Simpan Excel",
@@ -990,7 +1052,6 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     ceExportDone: "Ekstrak selesai dan Excel berhasil disimpan.",
 
     recentPathsTitle: "Riwayat Jalur",
-    recentPathsClear: "Bersihkan riwayat",
     moverBtnUndo: "Batalkan Pindah",
     moverUndoDone: "Undo selesai. Dikembalikan: {reverted}, Error: {errors}",
     logicBtnUndo: "Batalkan Aksi",
@@ -1021,7 +1082,6 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     exportFormatTxt: "Export TXT (.txt)",
     exportDropdownBtn: "Export",
     auditReqDocsLbl: "Dokumen Wajib per Folder (pakai | untuk sinonim kata kunci)",
-    auditReqDocsPh: "Tambah kata kunci wajib, contoh: BAST | Berita Acara",
     auditAddDocBtn: "Tambah",
     auditScanSubfolders: "Pindai Subfolder Dalam",
     auditRunBtn: "Jalankan Audit",
@@ -1062,10 +1122,68 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     updateBtnNow: "Update Sekarang",
     updateUpToDate: "Aplikasi sudah menggunakan versi terbaru (v{version}).",
     updateNoRelease: "Belum ada rilis yang dipublikasikan di GitHub.",
+
+    navAiModel: "AI Model",
+    aiModalTitle: "Pengaturan AI Model (Google AI Studio)",
+    aiModalDesc: "Konfigurasi API Key Gemini dan model aktif untuk pemformatan otomatis.",
+    aiApiKeyLabel: "Google AI Studio API Key",
+    aiApiKeyPh: "Masukkan API key baru...",
+    aiApiKeyHint: "Kunci disimpan lokal di AppData. Dapatkan gratis di",
+    aiModelLabel: "Pilih Model Gemini",
+    aiCustomModelLabel: "ID Model Kustom",
+    aiCustomModelPh: "Contoh: gemini-4-hydrogen",
+    aiTestBtn: "Tes Koneksi",
+    aiTesting: "Menguji...",
+    aiTestOk: "Koneksi berhasil",
+    aiSaveBtn: "Simpan Pengaturan",
+    aiSaved: "Pengaturan AI berhasil disimpan.",
+    aiConfigured: "Tersimpan",
+    aiNotConfigured: "Belum diatur",
+    ceFormattingBtn: "Formatting",
+    ceFormatAi: "AI Formatting",
+    ceFormatOffline: "Offline Formatting",
+    ceFormatReset: "Data Asli",
+    ceSaveFormattedBtn: "Simpan Excel",
+    ceFormatDoneAi: "AI Formatting selesai merapikan tabel 8 kolom ({model}). Klik Simpan Excel untuk menyimpan Hasil_Rekap_Bersih.xlsx.",
+    ceFormatDoneOffline: "Offline Formatting selesai merapikan tabel 8 kolom. Klik Simpan Excel untuk menyimpan Hasil_Rekap_Bersih.xlsx.",
+    ceAiKeyMissing: "API Key Google AI Studio belum diatur. Silakan isi di jendela AI Model terlebih dahulu.",
+    navSettings: "Pengaturan",
+    settingsTitle: "Pengaturan Aplikasi",
+    settingsTabAppearance: "Tampilan & Bahasa",
+    settingsTabAbout: "Tentang & Update",
+    settingsThemeMode: "Mode Tampilan",
+    settingsAccentColor: "Warna Aksen Dashboard",
+    settingsAccentDesc: "Pilih palet warna utama dengan kontras terjaga untuk mode terang maupun gelap.",
+    settingsLanguage: "Bahasa Antarmuka",
+    settingsAboutDesc: "Utilitas desktop untuk dokumen PDF, Excel, dan penataan file harian.",
+    settingsVersionLabel: "Versi Terpasang",
+    settingsLinksLabel: "Tautan",
+    accentAqua: "Aqua Mint",
+    accentRose: "Rose Coral",
+    accentSand: "Warm Amber",
+    accentSage: "Emerald Sage",
+    accentViolet: "Soft Lavender",
+    accentStone: "Warm Charcoal",
+    settingsFontFamily: "Gaya Font",
+    settingsFontSize: "Ukuran Teks",
+    fontSystem: "Default Sistem",
+    fontJakarta: "Modern Clean",
+    fontCjk: "CJK Klasik",
+    fontMono: "Mono Teknis",
+    fontSizeCompact: "Kompak",
+    fontSizeNormal: "Normal",
+    fontSizeLarge: "Besar",
+    aiRefreshModelsBtn: "Refresh Model",
+    aiRefreshingModels: "Memuat...",
+    aiRefreshedCount: "{count} model dimuat dari API.",
+    aiUsageTitle: "Pemakaian Hari Ini (Lokal)",
+    aiUsageSummary: "{requests} request · {tokens} token",
+    aiUsageNote: "Google AI Studio tidak menyediakan API publik untuk sisa kuota proyek. Cek sisa kuota resmi di dashboard:",
+    aiOpenQuotaBtn: "Cek Sisa Kuota",
+    aiRateLimitBadge: "Limit tercapai",
   },
   zh: {
     appTitle: "仓套件",
-    appSubtitle: "PDF 拆分签名、批量移动文件与目录清单工具",
     navSection: "功能模块",
     navHome: "首页",
     navGroupPdf: "PDF 工具",
@@ -1074,9 +1192,8 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     navPdfSign: "PDF 拆分与签名",
     navExcelPdf: "Excel 转 PDF",
     navFileMover: "批量移动文件",
-    navListExport: "核查工具",
     navAuditTool: "核查工具",
-    navOtherTool: "其他工具 · 批量重命名",
+    navOtherTool: "批量重命名",
     navLogicMapper: "逻辑规则归档",
     navFolderMerger: "合并文件夹",
     navContractExtract: "合同数据提取",
@@ -1084,7 +1201,14 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     homeTitle: "工作台首页",
     homeSubtitle: "从左侧下拉菜单选择功能，或直接点击下方卡片打开工作标签页。",
     homeOpenBadge: "已打开",
-    homeLaunchHint: "点击打开工具",
+    homePinnedTitle: "常用收藏",
+    homeRecentTitle: "最近工作目录",
+    homeRecentEmpty: "暂无最近打开的文件夹或文件记录，选择一个工具即可开始。",
+    homePinTool: "添加到常用收藏",
+    homeUnpinTool: "取消收藏",
+    homeAllToolsTitle: "全部工作模块",
+    homeQuickTheme: "主题配色",
+    homeQuickAi: "AI 模型",
 
     tblPasteBtn: "粘贴 Excel 数据",
     tblAddRow: "新增行",
@@ -1100,7 +1224,6 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     tblPasteHintShort: "支持从 Excel 直接 Ctrl+V 批量粘贴",
     themeLight: "浅色模式",
     themeDark: "深色模式",
-    langLabel: "语言",
     btnCheckUpdate: "检查更新",
     btnCheckingUpdate: "检查中...",
     btnOpenFolder: "打开文件夹",
@@ -1115,11 +1238,7 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     stateDone: "已完成。",
     stateError: "发生错误。",
     logTitle: "运行日志与进度",
-    yes: "是",
-    no: "否",
-    dropHintFile: "拖放文件或点击选择...",
     dropHintFolder: "拖放文件夹或点击选择...",
-    dropHintPdfAny: "拖放 1 个 .pdf 文件或 PDF 文件夹到此处",
 
     pdfTitle: "PDF 拆分与自动签名",
     pdfDesc: "在表格中直接粘贴关键词与输出文件名进行拆分并自动签名，或开启“仅签名”处理单个文件或整个文件夹。",
@@ -1127,7 +1246,6 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     phPdfSourceAny: "选择 1 个 .pdf 文件或包含 PDF 的文件夹",
     lblExcelSplit: "Excel 映射表",
     lblOutputDir: "输出文件夹",
-    lblSigDir: "签名图片文件夹",
     chkSignOnly: "仅签名（关闭 PDF 拆分）",
     chkSignOnlyHint: "已禁用拆分映射表，签名结果自动保存在 输出文件夹\\Signed。",
     btnPreviewSign: "预览签名位置",
@@ -1154,9 +1272,6 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     colActions: "操作",
     valText: "文本",
     valCoord: "坐标",
-    valPageAll: "全部",
-    valPageFirst: "首页",
-    valPageLast: "末页",
     rulesEmpty: "暂无签名规则。",
     pdfBadgeFiles: "已识别 {count} 个 PDF 文件",
     pdfDoneSplit: "拆分与签名完成 ({count} 个文件) -> {signed_dir}",
@@ -1194,7 +1309,6 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     moverDesc: "直接从 Excel 复制粘贴 2 列（名称 + 目标文件夹）或 3 列数据，系统自动识别磁盘上的文件/文件夹类型。",
     lblRootFolder: "根目录",
     lblMappingExcel: "映射表 (.xlsx)",
-    btnAutoFind: "自动查找 mapping.xlsx",
     btnDownloadMockup: "下载模板",
     btnLoadPreview: "加载预览",
     btnRunMove: "开始移动",
@@ -1226,20 +1340,26 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     optFileList: "filelist.txt（根目录 .pdf/.xls/.xlsx）",
     optFolderFileList: "folder_file_list.txt（子文件夹及内部文件）",
     btnPreviewExport: "预览内容",
-    btnRunExport: "导出 .txt 文件",
     exportAccordionPreview: "输出内容预览",
     exportEmptyPreview: "点击“预览内容”或“导出 .txt 文件”查看清单。",
     exportEmptyContent: "（空）",
     exportCopyBtn: "复制内容",
     exportCopied: "已复制",
 
-    renameTitle: "其他工具 · 批量重命名文件",
+    renameTitle: "批量重命名文件与文件夹",
     renameDesc: "通过 Excel 复制粘贴映射表批量修改文件名，自动校验重名冲突，支持包含子文件夹及一键撤销。",
     renameLblFolder: "目标文件夹",
     renameChkSubfolders: "包含子文件夹中的文件",
     renameChkSubfoldersHint: "递归扫描目标文件夹内所有子目录中的文件。",
     renameChkKeepExt: "自动保留原文件扩展名",
     renameChkKeepExtHint: "若新名称未写扩展名（如 .pdf/.xlsx），系统自动保留原扩展名。",
+    renameTargetLbl: "重命名目标",
+    renameTargetFiles: "仅文件",
+    renameTargetFolders: "仅文件夹",
+    renameTargetBoth: "文件与文件夹",
+    renameColType: "类型",
+    renameTypeFile: "文件",
+    renameTypeFolder: "文件夹",
     renameMappingTitle: "重命名映射表（支持 Excel 批量粘贴）",
     renameColOld: "原文件名",
     renameColNew: "新文件名",
@@ -1350,7 +1470,6 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     mergeBtnScan: "重新扫描",
     mergeBtnClearSources: "清空列表",
     mergeSourcesEmpty: "尚未添加源文件夹。可点击“添加文件夹”、“导入子文件夹”或直接拖放文件夹到此处。",
-    mergeSourcesDropHint: "将多个文件夹拖放到此处，或点击上方按钮批量添加。",
     mergeSourcesQuickAddPh: "输入或粘贴文件夹路径后按 Enter...",
     mergeBtnQuickAdd: "添加",
     mergeLblDestDir: "目标汇总文件夹",
@@ -1433,7 +1552,7 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     epPreviewTitle: "PDF 打印预览",
     epPreviewEmpty: "选择 Excel 文件后点击“打印预览”，即可查看导出分页效果。",
     epPreviewLoading: "正在生成打印预览...",
-    epEngineLabel: "渲染引擎",
+    epZoomFit: "适合宽度",
     epDoneSummary: "转换完成：已生成 {count} 个 PDF -> {output_dir}",
     epModalTitle: "自定义纸张布局",
     epModalName: "布局名称",
@@ -1452,6 +1571,7 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     ceScanSubfolders: "扫描子文件夹",
     ceAllSheets: "读取全部工作表",
     ceFlattenNewlines: "去除单元格换行",
+    ceIgnoreYellow: "忽略黄色标亮行",
     ceInspectSampleBtn: "检测样本结构",
     cePreviewBtn: "预览提取结果",
     ceExportBtn: "提取并导出 Excel",
@@ -1514,7 +1634,6 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     ceExportDone: "合同数据提取完成并已保存 Excel。",
 
     recentPathsTitle: "最近使用路径",
-    recentPathsClear: "清空记录",
     moverBtnUndo: "撤销移动",
     moverUndoDone: "撤销完成。已恢复: {reverted}，错误: {errors}",
     logicBtnUndo: "撤销操作",
@@ -1545,7 +1664,6 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     exportFormatTxt: "导出 TXT (.txt)",
     exportDropdownBtn: "导出结果",
     auditReqDocsLbl: "子目录必备文件关键词（可用 | 分隔同义词）",
-    auditReqDocsPh: "输入必备文件关键词，例如：签收单 | 回执",
     auditAddDocBtn: "添加",
     auditScanSubfolders: "深入扫描子目录",
     auditRunBtn: "开始核查",
@@ -1586,10 +1704,68 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     updateBtnNow: "立即更新",
     updateUpToDate: "当前已是最新版本 (v{version})。",
     updateNoRelease: "GitHub 尚未发布正式版本。",
+
+    navAiModel: "AI 模型",
+    aiModalTitle: "AI 模型设置 (Google AI Studio)",
+    aiModalDesc: "配置 Gemini API 密钥与默认模型，用于智能清洗与双语格式化。",
+    aiApiKeyLabel: "Google AI Studio API 密钥",
+    aiApiKeyPh: "输入新的 API Key...",
+    aiApiKeyHint: "密钥仅保存在本地 AppData 目录。可在以下地址获取：",
+    aiModelLabel: "选择 Gemini 模型",
+    aiCustomModelLabel: "自定义模型 ID",
+    aiCustomModelPh: "例如：gemini-4-hydrogen",
+    aiTestBtn: "测试连接",
+    aiTesting: "测试中...",
+    aiTestOk: "连接成功",
+    aiSaveBtn: "保存设置",
+    aiSaved: "AI 设置已保存。",
+    aiConfigured: "已配置",
+    aiNotConfigured: "未配置",
+    ceFormattingBtn: "Formatting",
+    ceFormatAi: "AI Formatting",
+    ceFormatOffline: "Offline Formatting",
+    ceFormatReset: "还原原始数据",
+    ceSaveFormattedBtn: "保存 Excel",
+    ceFormatDoneAi: "AI Formatting 已完成 8 列规范整理（{model}）。点击“保存 Excel”即可导出 Hasil_Rekap_Bersih.xlsx。",
+    ceFormatDoneOffline: "Offline Formatting 已完成 8 列整理。点击“保存 Excel”即可导出 Hasil_Rekap_Bersih.xlsx。",
+    ceAiKeyMissing: "尚未设置 Google AI Studio API 密钥，请先在 AI 模型窗口完成配置。",
+    navSettings: "应用设置",
+    settingsTitle: "应用与工作台设置",
+    settingsTabAppearance: "外观与语言",
+    settingsTabAbout: "版本与更新",
+    settingsThemeMode: "显示模式",
+    settingsAccentColor: "工作台主题配色",
+    settingsAccentDesc: "选择经过对比度优化的预设配色，浅色与深色模式均清晰易读。",
+    settingsLanguage: "界面语言",
+    settingsAboutDesc: "面向日常 PDF、Excel 与批量文件整理的桌面工作台。",
+    settingsVersionLabel: "当前版本",
+    settingsLinksLabel: "相关链接",
+    accentAqua: "碧水薄荷",
+    accentRose: "珊瑚玫瑰",
+    accentSand: "暖沙琥珀",
+    accentSage: "翡翠青绿",
+    accentViolet: "柔和薰衣草",
+    accentStone: "暖调炭灰",
+    settingsFontFamily: "界面字体",
+    settingsFontSize: "字体大小",
+    fontSystem: "系统默认",
+    fontJakarta: "现代简约",
+    fontCjk: "微软雅黑 / 等线",
+    fontMono: "等宽技术风",
+    fontSizeCompact: "紧凑",
+    fontSizeNormal: "标准",
+    fontSizeLarge: "大号",
+    aiRefreshModelsBtn: "刷新模型",
+    aiRefreshingModels: "刷新中...",
+    aiRefreshedCount: "已从 API 加载 {count} 个模型。",
+    aiUsageTitle: "今日用量统计（本地）",
+    aiUsageSummary: "{requests} 次请求 · {tokens} tokens",
+    aiUsageNote: "Google AI Studio 未开放查询项目剩余额度的公开 API，可在控制台查看官方实时额度：",
+    aiOpenQuotaBtn: "查看剩余额度",
+    aiRateLimitBadge: "已触发限流",
   },
   en: {
     appTitle: "Waresuite",
-    appSubtitle: "PDF Split & Sign, Excel Mover, and Directory List Tools",
     navSection: "WORKFLOWS",
     navHome: "Home",
     navGroupPdf: "PDF Tools",
@@ -1598,9 +1774,8 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     navPdfSign: "PDF Split & Sign",
     navExcelPdf: "Excel to PDF",
     navFileMover: "Batch File Mover",
-    navListExport: "Audit & List Export",
     navAuditTool: "Audit & List Export",
-    navOtherTool: "Other Tools · Bulk Rename",
+    navOtherTool: "Bulk Rename",
     navLogicMapper: "Mapping by Logic",
     navFolderMerger: "Merge Folders",
     navContractExtract: "Contract Data Extractor",
@@ -1608,7 +1783,14 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     homeTitle: "Workspace Home",
     homeSubtitle: "Choose a tool from the collapsible menu on the left or click any card below to open a tab.",
     homeOpenBadge: "Open",
-    homeLaunchHint: "Click to open",
+    homePinnedTitle: "Pinned Tools",
+    homeRecentTitle: "Recent Workspaces",
+    homeRecentEmpty: "No recent folders yet. Launch any tool below to get started.",
+    homePinTool: "Pin to Favorites",
+    homeUnpinTool: "Unpin from Favorites",
+    homeAllToolsTitle: "All Workflows",
+    homeQuickTheme: "Color Preset",
+    homeQuickAi: "AI Model",
 
     tblPasteBtn: "Paste Excel",
     tblAddRow: "Add Row",
@@ -1624,7 +1806,6 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     tblPasteHintShort: "Ctrl+V directly from Excel",
     themeLight: "Light Mode",
     themeDark: "Dark Mode",
-    langLabel: "Language",
     btnCheckUpdate: "Check Updates",
     btnCheckingUpdate: "Checking...",
     btnOpenFolder: "Open Folder",
@@ -1639,11 +1820,7 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     stateDone: "Completed.",
     stateError: "Error occurred.",
     logTitle: "Process Log & Progress",
-    yes: "Yes",
-    no: "No",
-    dropHintFile: "Drop file here or click Browse...",
     dropHintFolder: "Drop folder here or click Browse...",
-    dropHintPdfAny: "Drop 1 .pdf file or 1 PDF folder here",
 
     pdfTitle: "PDF Split & Automatic Signing",
     pdfDesc: "Paste split mapping keywords right into the table and auto-sign, or enable Sign Only for a single PDF or entire folder.",
@@ -1651,7 +1828,6 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     phPdfSourceAny: "Select 1 .pdf file or 1 folder containing PDFs",
     lblExcelSplit: "Mapping Excel",
     lblOutputDir: "Output Folder",
-    lblSigDir: "Signature Folder",
     chkSignOnly: "Sign Only (disable PDF Split)",
     chkSignOnlyHint: "Split Mapping table disabled; signed outputs save to Output Folder\\Signed.",
     btnPreviewSign: "Preview Placement",
@@ -1678,9 +1854,6 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     colActions: "Actions",
     valText: "Text",
     valCoord: "Coord",
-    valPageAll: "All",
-    valPageFirst: "First",
-    valPageLast: "Last",
     rulesEmpty: "No signature rules yet.",
     pdfBadgeFiles: "{count} PDF file(s) detected",
     pdfDoneSplit: "Split + Sign completed ({count} files) -> {signed_dir}",
@@ -1718,7 +1891,6 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     moverDesc: "Paste 2 columns (Name + Destination) or 3 columns directly from Excel; File/Folder types are auto-detected on disk.",
     lblRootFolder: "Root Folder",
     lblMappingExcel: "Mapping File (.xlsx)",
-    btnAutoFind: "Find mapping.xlsx",
     btnDownloadMockup: "Download Mockup",
     btnLoadPreview: "Load Preview",
     btnRunMove: "Move Items",
@@ -1750,20 +1922,26 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     optFileList: "filelist.txt (.pdf, .xls, .xlsx in root)",
     optFolderFileList: "folder_file_list.txt (Subfolders and files)",
     btnPreviewExport: "Preview Output",
-    btnRunExport: "Export .txt Files",
     exportAccordionPreview: "Text Output Preview",
     exportEmptyPreview: "Click Preview Output or Export .txt Files to inspect results.",
     exportEmptyContent: "(empty)",
     exportCopyBtn: "Copy Text",
     exportCopied: "Copied",
 
-    renameTitle: "Other Tools · Bulk File Renamer",
+    renameTitle: "Bulk File & Folder Renamer",
     renameDesc: "Batch rename files via pasted spreadsheet mapping with conflict checks, subfolder recursion, and 1-click Undo.",
     renameLblFolder: "Target Folder",
     renameChkSubfolders: "Include files in subfolders",
     renameChkSubfoldersHint: "Scan and rename files recursively across all nested subdirectories.",
     renameChkKeepExt: "Auto-keep original file extension",
     renameChkKeepExtHint: "If New Name omits an extension (.pdf/.xlsx), keep the source extension automatically.",
+    renameTargetLbl: "Rename Target",
+    renameTargetFiles: "Files only",
+    renameTargetFolders: "Folders only",
+    renameTargetBoth: "Files & Folders",
+    renameColType: "Type",
+    renameTypeFile: "File",
+    renameTypeFolder: "Folder",
     renameMappingTitle: "Rename Mapping Table (Paste from Excel)",
     renameColOld: "Old Filename",
     renameColNew: "New Filename",
@@ -1874,7 +2052,6 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     mergeBtnScan: "Rescan",
     mergeBtnClearSources: "Clear",
     mergeSourcesEmpty: "No source folders added yet. Click Add Folders, Add Subfolders, or drop folders here.",
-    mergeSourcesDropHint: "Drag and drop folders here, or use the buttons above to add multiple folders.",
     mergeSourcesQuickAddPh: "Paste a folder path and press Enter...",
     mergeBtnQuickAdd: "Add",
     mergeLblDestDir: "Destination Folder",
@@ -1957,7 +2134,7 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     epPreviewTitle: "PDF Print Preview",
     epPreviewEmpty: "Select an Excel source and click Print Preview to inspect pagination before exporting.",
     epPreviewLoading: "Rendering print preview...",
-    epEngineLabel: "Engine",
+    epZoomFit: "Fit Width",
     epDoneSummary: "Done: {count} PDF file(s) created -> {output_dir}",
     epModalTitle: "Custom Paper Layout",
     epModalName: "Layout Name",
@@ -1976,6 +2153,7 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     ceScanSubfolders: "Scan Subfolders",
     ceAllSheets: "All Sheets",
     ceFlattenNewlines: "Flatten Newlines",
+    ceIgnoreYellow: "Ignore Yellow Rows",
     ceInspectSampleBtn: "Inspect Sample",
     cePreviewBtn: "Preview Extract",
     ceExportBtn: "Extract & Save Excel",
@@ -2038,7 +2216,6 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     ceExportDone: "Extraction completed and Excel workbook saved.",
 
     recentPathsTitle: "Recent Paths",
-    recentPathsClear: "Clear history",
     moverBtnUndo: "Undo Move",
     moverUndoDone: "Undo finished. Reverted: {reverted}, Errors: {errors}",
     logicBtnUndo: "Undo Batch",
@@ -2069,7 +2246,6 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     exportFormatTxt: "Export TXT (.txt)",
     exportDropdownBtn: "Export",
     auditReqDocsLbl: "Required Docs per Folder (use | for OR aliases)",
-    auditReqDocsPh: "Add required doc keyword, e.g. Receipt | Delivery Note",
     auditAddDocBtn: "Add",
     auditScanSubfolders: "Scan Nested Subfolders",
     auditRunBtn: "Run Audit",
@@ -2110,6 +2286,65 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     updateBtnNow: "Update Now",
     updateUpToDate: "You are already on the latest version (v{version}).",
     updateNoRelease: "No release has been published on GitHub yet.",
+
+    navAiModel: "AI Model",
+    aiModalTitle: "AI Model Settings (Google AI Studio)",
+    aiModalDesc: "Configure your Gemini API Key and preferred model for automated formatting.",
+    aiApiKeyLabel: "Google AI Studio API Key",
+    aiApiKeyPh: "Enter new API key...",
+    aiApiKeyHint: "Stored locally in AppData only. Get your key at",
+    aiModelLabel: "Select Gemini Model",
+    aiCustomModelLabel: "Custom Model ID",
+    aiCustomModelPh: "e.g. gemini-4-hydrogen",
+    aiTestBtn: "Test Connection",
+    aiTesting: "Testing...",
+    aiTestOk: "Connection verified",
+    aiSaveBtn: "Save Settings",
+    aiSaved: "AI settings saved.",
+    aiConfigured: "Configured",
+    aiNotConfigured: "Not set",
+    ceFormattingBtn: "Formatting",
+    ceFormatAi: "AI Formatting",
+    ceFormatOffline: "Offline Formatting",
+    ceFormatReset: "Original Data",
+    ceSaveFormattedBtn: "Save Excel",
+    ceFormatDoneAi: "AI Formatting complete ({model}). Click Save Excel to export Hasil_Rekap_Bersih.xlsx.",
+    ceFormatDoneOffline: "Offline Formatting complete. Click Save Excel to export Hasil_Rekap_Bersih.xlsx.",
+    ceAiKeyMissing: "Google AI Studio API Key is not set yet. Please configure it in AI Model settings.",
+    navSettings: "Settings",
+    settingsTitle: "Application Settings",
+    settingsTabAppearance: "Appearance & Language",
+    settingsTabAbout: "About & Updates",
+    settingsThemeMode: "Theme Mode",
+    settingsAccentColor: "Dashboard Accent Color",
+    settingsAccentDesc: "Pick a contrast-checked color preset across light and dark surfaces.",
+    settingsLanguage: "Interface Language",
+    settingsAboutDesc: "Desktop utility workbench for daily PDF, Excel, and batch file workflows.",
+    settingsVersionLabel: "Installed Version",
+    settingsLinksLabel: "Links",
+    accentAqua: "Aqua Mint",
+    accentRose: "Rose Coral",
+    accentSand: "Warm Amber",
+    accentSage: "Emerald Sage",
+    accentViolet: "Soft Lavender",
+    accentStone: "Warm Charcoal",
+    settingsFontFamily: "Font Family",
+    settingsFontSize: "Text Size",
+    fontSystem: "System Default",
+    fontJakarta: "Modern Clean",
+    fontCjk: "Classic CJK",
+    fontMono: "Technical Mono",
+    fontSizeCompact: "Compact",
+    fontSizeNormal: "Normal",
+    fontSizeLarge: "Large",
+    aiRefreshModelsBtn: "Refresh Models",
+    aiRefreshingModels: "Refreshing...",
+    aiRefreshedCount: "Loaded {count} models from API.",
+    aiUsageTitle: "Today's Usage (Local)",
+    aiUsageSummary: "{requests} requests · {tokens} tokens",
+    aiUsageNote: "Google AI Studio has no public API for remaining project quota. Check live quota in dashboard:",
+    aiOpenQuotaBtn: "Check Quota",
+    aiRateLimitBadge: "Rate limited",
   },
 };
 

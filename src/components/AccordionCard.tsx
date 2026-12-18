@@ -34,16 +34,19 @@ export function AccordionCard({
   };
 
   return (
-    <section className="rounded-2xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-white dark:bg-[#111A1E] shadow-xs overflow-hidden transition-all duration-200 ease-out">
-      <div className="flex items-center justify-between gap-2 px-4 py-3 bg-[#F8FAFC]/80 dark:bg-[#142025] border-b border-transparent data-[open=true]:border-[#E2E8F0] dark:data-[open=true]:border-[#1E2D33]" data-open={isOpen}>
+    <section className="rounded-2xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-white dark:bg-[#111A1E] shadow-xs transition-all duration-200 ease-out">
+      <div
+        className="flex items-center justify-between gap-2 px-4 py-3 bg-[#F8FAFC]/80 dark:bg-[#142025] rounded-t-2xl data-[open=false]:rounded-b-2xl border-b border-transparent data-[open=true]:border-[#E2E8F0] dark:data-[open=true]:border-[#1E2D33]"
+        data-open={isOpen}
+      >
         <button
           type="button"
           onClick={toggle}
           aria-expanded={isOpen}
-          className="flex-1 flex items-center gap-2.5 text-left min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#85D1DB] rounded-lg px-1 py-0.5"
+          className="flex-1 flex items-center gap-2.5 text-left min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary rounded-lg px-1 py-0.5"
         >
           {icon && (
-            <span className="shrink-0 text-[#0F172A] dark:text-[#85D1DB]">
+            <span className="shrink-0 text-[#0F172A] dark:text-brand-primary">
               {icon}
             </span>
           )}
@@ -51,7 +54,7 @@ export function AccordionCard({
             {title}
           </span>
           {badge !== undefined && badge !== "" && (
-            <span className="shrink-0 whitespace-nowrap px-2 py-0.5 rounded-xl text-[11px] font-semibold bg-[#B3EBF2] text-[#0F172A] dark:bg-[#18333B] dark:text-[#85D1DB]">
+            <span className="shrink-0 whitespace-nowrap px-2 py-0.5 rounded-xl text-[11px] font-semibold bg-brand-soft text-[#0F172A] dark:bg-[#18333B] dark:text-brand-primary">
               {badge}
             </span>
           )}
@@ -67,7 +70,6 @@ export function AccordionCard({
         )}
       </div>
 
-      {/* Smooth 60fps CSS grid-rows accordion collapse/expand */}
       <div
         className={`grid transition-[grid-template-rows] duration-200 ease-out ${
           isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"

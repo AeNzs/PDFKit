@@ -15,6 +15,12 @@ ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT_DIR not in sys.path:
     sys.path.insert(0, ROOT_DIR)
 
+from core.ai_helper import (
+    load_ai_settings,
+    refresh_ai_models,
+    save_ai_settings,
+    test_ai_connection,
+)
 from core.bulk_renamer import (
     RenameEntry,
     execute_bulk_rename,
@@ -39,12 +45,14 @@ from core.contract_extractor import (
     reset_config as reset_contract_config,
     save_config as save_contract_config,
 )
+from core.contract_formatter import (
+    format_contract_rows,
+    write_formatted_contract_workbook,
+)
 from core.file_mover import (
     MoveEntry,
     build_move_entries_from_rows,
-    create_mapping_mockup,
     execute_file_moves,
-    find_mapping_excel,
     load_move_entries,
     read_mapping_excel_rows,
     undo_file_moves,
@@ -56,7 +64,6 @@ from core.folder_merger import (
     preview_folder_merge,
     scan_merge_sources,
 )
-from core.i18n import WATERMARK_TEXT
 from core.list_exporter import (
     audit_folder_completeness,
     load_audit_rules,
@@ -98,7 +105,6 @@ from core.pdf_sign import (
     save_rules,
 )
 from core.updater import (
-    DownloadCancelledError,
     NoReleasePublishedError,
     download_installer,
     fetch_latest_release,
@@ -107,8 +113,6 @@ from core.updater import (
 from core.version import APP_VERSION, GITHUB_REPO
 
 _STDOUT_LOCK = threading.Lock()
-_CANCEL_FLAGS: Dict[int, bool] = {}
-_CANCEL_LOCK = threading.Lock()
 
 ASYNC_METHODS = {
     "pdf.run",
@@ -123,6 +127,10 @@ ASYNC_METHODS = {
     "excel_pdf.convert",
     "contract.preview",
     "contract.export",
+    "contract.format_rows",
+    "contract.export_rows",
+    "ai.test_connection",
+    "ai.refresh_models",
     "updater.check",
     "updater.download_and_launch",
 }
@@ -195,6 +203,7 @@ def _rename_entry_from_dict(d: Dict[str, Any]) -> RenameEntry:
         resolved_new_name=str(d.get("resolved_new_name", "")),
         status=str(d.get("status", "ready")),
         error_message=str(d.get("error_message", "")),
+        item_type=str(d.get("item_type", "file")),
     )
 
 
@@ -218,7 +227,6 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
         return {
             "version": APP_VERSION,
             "repo": GITHUB_REPO,
-            "watermark": WATERMARK_TEXT,
             "signature_config_path": DEFAULT_CONFIG_PATH,
             "signature_settings_path": DEFAULT_SETTINGS_PATH,
             "logic_config_path": DEFAULT_LOGIC_CONFIG_PATH,
@@ -248,7 +256,7 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
         parent_dir = str(params.get("parent_dir") or "").strip()
         return {"folders": list_immediate_subfolders(parent_dir)}
 
-    # ---- Module 01: PDF Split & Sign ----
+    # Module 01: PDF Split & Sign
     if method == "pdf.load_state":
         return {
             "rules": load_rules(),
@@ -257,12 +265,6 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
             "signatures_dir": DEFAULT_SIGNATURES_DIR,
             "config_path": DEFAULT_CONFIG_PATH,
             "settings_path": DEFAULT_SETTINGS_PATH,
-        }
-
-    if method == "pdf.list_signatures":
-        return {
-            "signatures": list_stored_signatures(),
-            "signatures_dir": DEFAULT_SIGNATURES_DIR,
         }
 
     if method == "pdf.import_signatures":
@@ -289,10 +291,6 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
 
     if method == "pdf.reset_rules":
         return {"rules": clone_default_rules()}
-
-    if method == "pdf.save_settings":
-        saved = save_pdf_sign_settings({"signature_dir": params.get("signature_dir", "")})
-        return {"path": saved, "settings": load_pdf_sign_settings()}
 
     if method == "pdf.inspect_source":
         src = str(params.get("pdf_source") or "").strip()
@@ -372,15 +370,7 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
             split_items=split_rows if has_table_rows else None,
         )
 
-    # ---- Module 02: File & Folder Mover ----
-    if method == "mover.find_excel":
-        start = str(params.get("start_folder") or os.getcwd()).strip()
-        found = find_mapping_excel(start)
-        return {
-            "found": found,
-            "root_dir": os.path.dirname(found) if found else "",
-        }
-
+    # Module 02: File & Folder Mover
     if method == "mover.import_excel":
         excel_path = str(params.get("excel_path") or "").strip()
         if not excel_path or not os.path.isfile(excel_path):
@@ -433,16 +423,7 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
         )
         return {"summary": summary}
 
-    if method == "mover.create_mockup":
-        output_path = str(params.get("output_path") or "").strip()
-        if not output_path:
-            raise ValueError("Output path is required.")
-        if not output_path.lower().endswith(".xlsx"):
-            output_path += ".xlsx"
-        created = create_mapping_mockup(output_path)
-        return {"path": created}
-
-    # ---- Module 03: List Exporter ----
+    # Module 03: List Exporter
     if method == "export.preview":
         target_dir = str(params.get("target_dir") or "").strip()
         if not target_dir or not os.path.isdir(target_dir):
@@ -516,7 +497,7 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
         )
         return {"path": saved_path, "written": [saved_path]}
 
-    # ---- Module 04: Mapping by Logic ----
+    # Module 04: Mapping by Logic
     if method == "logic.load_config":
         path = str(params.get("path") or DEFAULT_LOGIC_CONFIG_PATH)
         return {"config": load_logic_config(path), "path": path}
@@ -595,17 +576,19 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
         )
         return {"summary": summary}
 
-    # ---- Module 03 (其他工具): Bulk Renamer ----
+    # Module 03: Bulk Renamer
     if method == "rename.preview":
         target_dir = str(params.get("target_dir") or "").strip()
         rows = list(params.get("rows") or [])
         include_subfolders = bool(params.get("include_subfolders", False))
         keep_extension = bool(params.get("keep_extension", True))
+        target_type = str(params.get("target_type") or "files")
         entries = preview_bulk_rename(
             root_dir=target_dir,
             rows=rows,
             include_subfolders=include_subfolders,
             keep_extension=keep_extension,
+            target_type=target_type,
         )
         return {"entries": [asdict(e) for e in entries]}
 
@@ -614,11 +597,13 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
         rules = dict(params.get("rules") or {})
         include_subfolders = bool(params.get("include_subfolders", False))
         keep_extension = bool(params.get("keep_extension", True))
+        target_type = str(params.get("target_type") or "files")
         entries = preview_bulk_rename_pattern(
             root_dir=target_dir,
             rules=rules,
             include_subfolders=include_subfolders,
             keep_extension=keep_extension,
+            target_type=target_type,
         )
         return {"entries": [asdict(e) for e in entries]}
 
@@ -629,11 +614,13 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
             rows = list(params.get("rows") or [])
             include_subfolders = bool(params.get("include_subfolders", False))
             keep_extension = bool(params.get("keep_extension", True))
+            target_type = str(params.get("target_type") or "files")
             entries = preview_bulk_rename(
                 root_dir=target_dir,
                 rows=rows,
                 include_subfolders=include_subfolders,
                 keep_extension=keep_extension,
+                target_type=target_type,
             )
         else:
             entries = [_rename_entry_from_dict(d) for d in raw_entries]
@@ -657,7 +644,7 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
         )
         return {"summary": summary}
 
-    # ---- Folder Merger (Gabung Folder + Filter Ekstensi) ----
+    # Folder Merger
     if method == "merger.scan":
         source_dirs = [str(x) for x in (params.get("source_dirs") or [])]
         include_subfolders = bool(params.get("include_subfolders", True))
@@ -712,7 +699,7 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
             "entries": [asdict(e) for e in entries],
         }
 
-    # ---- Excel to PDF (Print Driver + Custom Paper Layouts) ----
+    # Excel to PDF
     if method == "excel_pdf.load_state":
         return {
             "standard_papers": [
@@ -759,7 +746,7 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
             progress=_make_progress(req_id, "excel_to_pdf"),
         )
 
-    # ---- Contract Data Extractor ----
+    # Contract Data Extractor
     if method == "contract.load_config":
         return load_contract_config()
 
@@ -797,7 +784,67 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
             progress=_make_progress(req_id, "contract_extractor"),
         )
 
-    # ---- Auto Updater ----
+    if method == "contract.format_rows":
+        rows = list(params.get("rows") or [])
+        mode = str(params.get("mode") or "offline")
+        api_key = params.get("api_key")
+        model = params.get("model")
+        return format_contract_rows(
+            rows=rows,
+            mode=mode,
+            api_key=str(api_key) if api_key else None,
+            model=str(model) if model else None,
+            log=_make_logger(req_id, "contract_extractor"),
+            progress=_make_progress(req_id, "contract_extractor"),
+        )
+
+    if method == "contract.export_rows":
+        src_dir = str(params.get("sourceDir") or "").strip()
+        out_path = str(params.get("outputPath") or "").strip()
+        columns = [str(c) for c in (params.get("columns") or [])]
+        rows = list(params.get("rows") or [])
+        logs_list = params.get("logs")
+        formatted = bool(params.get("formatted", True))
+        if not out_path:
+            default_name = "Hasil_Rekap_Bersih.xlsx" if formatted else "Hasil_Rekap_Kontrak.xlsx"
+            base_dir = src_dir if (src_dir and os.path.isdir(src_dir)) else os.path.expanduser("~/Desktop")
+            out_path = os.path.join(base_dir, default_name)
+        saved_path = write_formatted_contract_workbook(
+            output_path=out_path,
+            columns=columns,
+            rows=rows,
+            logs=list(logs_list) if isinstance(logs_list, list) else None,
+            formatted=formatted,
+        )
+        return {"output_path": saved_path}
+
+    # Global AI Settings
+    if method == "ai.load_settings":
+        return load_ai_settings(include_secret=False)
+
+    if method == "ai.save_settings":
+        api_key = params.get("api_key")
+        model = params.get("model")
+        return save_ai_settings(
+            api_key=str(api_key) if api_key is not None else None,
+            model=str(model) if model is not None else None,
+        )
+
+    if method == "ai.test_connection":
+        api_key = params.get("api_key")
+        model = params.get("model")
+        return test_ai_connection(
+            api_key=str(api_key) if api_key is not None else None,
+            model=str(model) if model is not None else None,
+        )
+
+    if method == "ai.refresh_models":
+        api_key = params.get("api_key")
+        return refresh_ai_models(
+            api_key=str(api_key) if api_key is not None else None,
+        )
+
+    # Auto Updater
     if method == "updater.check":
         try:
             info = fetch_latest_release()
@@ -805,38 +852,18 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
         except NoReleasePublishedError:
             return {"status": "no_release", "version": APP_VERSION}
 
-    if method == "updater.cancel":
-        job_id = int(params.get("jobId", 0))
-        with _CANCEL_LOCK:
-            _CANCEL_FLAGS[job_id] = True
-        return {"cancelled": True}
-
     if method == "updater.download_and_launch":
         url = str(params.get("url") or "").strip()
-        filename = str(params.get("filename") or "PDFOrganizeTool_Setup.exe").strip()
+        filename = str(params.get("filename") or "Waresuite_Setup.exe").strip()
         if not url:
             raise ValueError("Download URL is missing.")
-        with _CANCEL_LOCK:
-            _CANCEL_FLAGS[req_id] = False
-
-        def _is_cancelled() -> bool:
-            with _CANCEL_LOCK:
-                return _CANCEL_FLAGS.get(req_id, False)
-
-        try:
-            installer_path = download_installer(
-                url=url,
-                filename=filename,
-                on_progress=_make_progress(req_id, "updater"),
-                is_cancelled=_is_cancelled,
-            )
-            launch_installer_for_update(installer_path)
-            return {"status": "launched", "path": installer_path}
-        except DownloadCancelledError:
-            return {"status": "cancelled"}
-        finally:
-            with _CANCEL_LOCK:
-                _CANCEL_FLAGS.pop(req_id, None)
+        installer_path = download_installer(
+            url=url,
+            filename=filename,
+            on_progress=_make_progress(req_id, "updater"),
+        )
+        launch_installer_for_update(installer_path)
+        return {"status": "launched", "path": installer_path}
 
     raise ValueError(f"Unknown RPC method: {method}")
 

@@ -40,11 +40,11 @@ export function SignatureRuleModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/40 dark:bg-black/60 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/40 dark:bg-black/60 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-md rounded-2xl border border-[#85D1DB]/40 dark:border-[#1E2D33] bg-white/95 dark:bg-[#111A1E]/95 backdrop-blur-xl shadow-2xl p-5 space-y-4">
+      <div className="w-full max-w-md rounded-2xl border border-brand-primary/40 dark:border-[#1E2D33] bg-white dark:bg-[#111A1E] shadow-2xl p-5 space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#F1F8FA]">
             {t.ruleEditTitle}
@@ -52,6 +52,7 @@ export function SignatureRuleModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close"
             className="p-1.5 rounded-xl text-[#475569] hover:bg-rose-500 hover:text-white transition-colors"
           >
             <X className="w-4 h-4" />
@@ -121,7 +122,7 @@ export function SignatureRuleModal({
                     const imported = await onUploadSignature();
                     if (imported) setForm((prev) => ({ ...prev, image: imported }));
                   }}
-                  className="shrink-0 inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-[#85D1DB]/60 bg-[#B3EBF2]/65 dark:bg-[#173138] text-[#0F172A] dark:text-[#85D1DB] font-semibold hover:bg-[#B3EBF2]"
+                  className="shrink-0 inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-brand-primary/60 bg-brand-soft/65 dark:bg-[#173138] text-[#0F172A] dark:text-brand-primary font-semibold hover:bg-brand-soft"
                 >
                   <ImagePlus className="w-3.5 h-3.5" />
                   <span>{t.sigBtnUploadInline}</span>
@@ -220,7 +221,7 @@ export function SignatureRuleModal({
           <button
             type="button"
             onClick={() => onSave({ ...form, page: form.page.trim() || "all" })}
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-[#85D1DB] text-[#0F172A] hover:brightness-95"
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-brand-primary text-[#0F172A] hover:brightness-95"
           >
             {t.btnSave}
           </button>
@@ -261,11 +262,11 @@ export function SourceRuleModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/40 dark:bg-black/60 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/40 dark:bg-black/60 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-lg rounded-2xl border border-[#85D1DB]/40 dark:border-[#1E2D33] bg-white/95 dark:bg-[#111A1E]/95 backdrop-blur-xl shadow-2xl p-5 space-y-4">
+      <div className="w-full max-w-lg rounded-2xl border border-brand-primary/40 dark:border-[#1E2D33] bg-white dark:bg-[#111A1E] shadow-2xl p-5 space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#F1F8FA]">
             {t.logicDlgSourceTitle}
@@ -273,6 +274,7 @@ export function SourceRuleModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close"
             className="p-1.5 rounded-xl text-[#475569] hover:bg-rose-500 hover:text-white"
           >
             <X className="w-4 h-4" />
@@ -313,7 +315,7 @@ export function SourceRuleModal({
                   const d = await pickFolderDialog(t.logicColSourceDir, form.source_dir);
                   if (d) setForm({ ...form, source_dir: d });
                 }}
-                className="px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] font-semibold hover:bg-[#C9FDF2]/45 dark:hover:bg-[#192B31]"
+                className="px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] font-semibold hover:bg-brand-tint/45 dark:hover:bg-[#192B31]"
               >
                 {t.btnBrowse}
               </button>
@@ -402,7 +404,7 @@ export function SourceRuleModal({
                 name: form.name.trim() || "Source",
               })
             }
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-[#85D1DB] text-[#0F172A] hover:brightness-95 disabled:opacity-40"
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-brand-primary text-[#0F172A] hover:brightness-95 disabled:opacity-40"
           >
             {t.btnSave}
           </button>
@@ -443,11 +445,11 @@ export function AliasRuleModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/40 dark:bg-black/60 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/40 dark:bg-black/60 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-md rounded-2xl border border-[#85D1DB]/40 dark:border-[#1E2D33] bg-white/95 dark:bg-[#111A1E]/95 backdrop-blur-xl shadow-2xl p-5 space-y-4">
+      <div className="w-full max-w-md rounded-2xl border border-brand-primary/40 dark:border-[#1E2D33] bg-white dark:bg-[#111A1E] shadow-2xl p-5 space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#F1F8FA]">
             {t.logicDlgAliasTitle}
@@ -455,6 +457,7 @@ export function AliasRuleModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close"
             className="p-1.5 rounded-xl text-[#475569] hover:bg-rose-500 hover:text-white"
           >
             <X className="w-4 h-4" />
@@ -512,7 +515,7 @@ export function AliasRuleModal({
                 pt_name: form.pt_name.trim(),
               })
             }
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-[#85D1DB] text-[#0F172A] hover:brightness-95 disabled:opacity-40"
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-brand-primary text-[#0F172A] hover:brightness-95 disabled:opacity-40"
           >
             {t.btnSave}
           </button>

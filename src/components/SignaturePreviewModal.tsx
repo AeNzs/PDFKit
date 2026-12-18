@@ -263,33 +263,31 @@ export function SignaturePreviewModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/45 dark:bg-black/65 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/45 dark:bg-black/65 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-label={t.previewModalTitle}
     >
-      <div className="w-full max-w-6xl h-[86vh] flex flex-col rounded-2xl border border-[#85D1DB]/40 dark:border-[#1E2D33] bg-white/90 dark:bg-[#111A1E]/92 backdrop-blur-xl shadow-2xl overflow-hidden">
-        {/* Top bar */}
+      <div className="w-full max-w-6xl h-[86vh] flex flex-col rounded-2xl border border-brand-primary/40 dark:border-[#1E2D33] bg-white dark:bg-[#111A1E] shadow-2xl overflow-hidden">
         <div className="px-4 py-3 border-b border-[#E2E8F0] dark:border-[#1E2D33] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#F1F8FA]">
               {t.previewModalTitle}
             </h2>
             {pageData && (
-              <span className="px-2.5 py-0.5 rounded-xl text-[11px] font-medium bg-[#C9FDF2]/60 dark:bg-[#162C32] text-[#0F172A] dark:text-[#85D1DB]">
+              <span className="px-2.5 py-0.5 rounded-xl text-[11px] font-medium bg-brand-tint/60 dark:bg-[#162C32] text-[#0F172A] dark:text-brand-primary">
                 {pageData.pdf_name}
               </span>
             )}
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Page controls */}
             <div className="inline-flex items-center gap-1 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] px-1.5 py-1">
               <button
                 type="button"
                 disabled={pageIndex <= 0}
                 onClick={() => setPageIndex((p) => Math.max(0, p - 1))}
-                className="p-1 rounded-lg hover:bg-[#C9FDF2]/50 dark:hover:bg-[#1C2E34] disabled:opacity-40"
+                className="p-1 rounded-lg hover:bg-brand-tint/50 dark:hover:bg-[#1C2E34] disabled:opacity-40"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
@@ -304,13 +302,12 @@ export function SignaturePreviewModal({
                     pageData ? Math.min(pageData.page_count - 1, p + 1) : p
                   )
                 }
-                className="p-1 rounded-lg hover:bg-[#C9FDF2]/50 dark:hover:bg-[#1C2E34] disabled:opacity-40"
+                className="p-1 rounded-lg hover:bg-brand-tint/50 dark:hover:bg-[#1C2E34] disabled:opacity-40"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            {/* Zoom */}
             <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] px-2.5 py-1">
               <ZoomIn className="w-3.5 h-3.5 text-[#475569] dark:text-[#94B4BC]" />
               <select
@@ -326,7 +323,7 @@ export function SignaturePreviewModal({
               </select>
             </div>
 
-            <div className="px-2.5 py-1 rounded-xl text-xs font-mono bg-[#F1F5F9] dark:bg-[#162227] text-[#0F172A] dark:text-[#85D1DB]">
+            <div className="px-2.5 py-1 rounded-xl text-xs font-mono bg-[#F1F5F9] dark:bg-[#162227] text-[#0F172A] dark:text-brand-primary">
               X={cursorPt.x.toFixed(1)} Y={cursorPt.y.toFixed(1)}
             </div>
 
@@ -341,13 +338,11 @@ export function SignaturePreviewModal({
           </div>
         </div>
 
-        <div className="px-4 py-1.5 bg-[#C9FDF2]/30 dark:bg-[#132227] border-b border-[#E2E8F0] dark:border-[#1E2D33] text-[11px] text-[#475569] dark:text-[#94B4BC]">
+        <div className="px-4 py-1.5 bg-brand-tint/30 dark:bg-[#132227] border-b border-[#E2E8F0] dark:border-[#1E2D33] text-[11px] text-[#475569] dark:text-[#94B4BC]">
           {t.previewHint}
         </div>
 
-        {/* Main body */}
         <div className="flex-1 min-h-0 flex">
-          {/* Canvas Scroll Container */}
           <div className="flex-1 overflow-auto p-6 bg-[#E2E8F0]/55 dark:bg-[#090E11] flex items-start justify-center">
             {error ? (
               <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-200">
@@ -384,15 +379,14 @@ export function SignaturePreviewModal({
                   className="block w-full h-full pointer-events-none"
                 />
 
-                {/* Anchor boxes */}
                 {pageData.overlays.map((ov) =>
                   ov.anchor_rect && editedRules[ov.index]?.enabled ? (
                     <div
                       key={`anchor-${ov.index}`}
                       className={`absolute pointer-events-none border-1.5 border-dashed ${
                         ov.index === selectedIdx
-                          ? "border-[#0284C7] bg-[#85D1DB]/25"
-                          : "border-[#0284C7]/60 bg-[#85D1DB]/10"
+                          ? "border-[#0284C7] bg-brand-primary/25"
+                          : "border-[#0284C7]/60 bg-brand-primary/10"
                       }`}
                       style={{
                         left: ov.anchor_rect.x * zoom,
@@ -404,7 +398,6 @@ export function SignaturePreviewModal({
                   ) : null
                 )}
 
-                {/* Active guide crosshairs while dragging */}
                 {activeDrag?.kind === "move" && (() => {
                   const r = computeLiveRect(activeDrag.ruleIdx);
                   if (!r) return null;
@@ -422,7 +415,6 @@ export function SignaturePreviewModal({
                   );
                 })()}
 
-                {/* Draggable/resizable signature boxes */}
                 {editedRules.map((rule, idx) => {
                   const rect = computeLiveRect(idx);
                   if (!rect) return null;
@@ -455,7 +447,7 @@ export function SignaturePreviewModal({
                       }}
                       className={`absolute flex items-center justify-center cursor-grab active:cursor-grabbing ${
                         isSel
-                          ? "border-2 border-[#0284C7] bg-[#85D1DB]/20 ring-2 ring-[#85D1DB]/50 z-20"
+                          ? "border-2 border-[#0284C7] bg-brand-primary/20 ring-2 ring-brand-primary/50 z-20"
                           : "border border-[#0D9488] bg-[#B6F2D1]/20 z-10"
                       }`}
                       style={{
@@ -488,7 +480,7 @@ export function SignaturePreviewModal({
                         className={`absolute left-0 -bottom-5 px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap pointer-events-none ${
                           isSel
                             ? "bg-[#0284C7] text-white"
-                            : "bg-[#0F766E] text-white"
+                            : "bg-brand-ink text-white"
                         }`}
                       >
                         #{idx + 1} {rule.image || "TTD"}
@@ -524,7 +516,6 @@ export function SignaturePreviewModal({
             )}
           </div>
 
-          {/* Right Inspector */}
           <aside className="w-80 shrink-0 border-l border-[#E2E8F0] dark:border-[#1E2D33] bg-white/85 dark:bg-[#111A1E]/90 p-4 flex flex-col gap-3 overflow-y-auto">
             <div>
               <div className="text-xs font-bold text-[#0F172A] dark:text-[#F1F8FA] mb-2">
@@ -538,8 +529,8 @@ export function SignaturePreviewModal({
                     onClick={() => setSelectedIdx(idx)}
                     className={`w-full text-left px-3 py-2 rounded-xl text-xs transition-all duration-150 ${
                       idx === selectedIdx
-                        ? "bg-[#B3EBF2] text-[#0F172A] font-semibold dark:bg-[#173038] dark:text-[#85D1DB]"
-                        : "bg-[#F8FAFC] dark:bg-[#0E1619] text-[#0F172A] dark:text-[#CBE4EA] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#18282E]"
+                        ? "bg-brand-soft text-[#0F172A] font-semibold dark:bg-[#173038] dark:text-brand-primary"
+                        : "bg-[#F8FAFC] dark:bg-[#0E1619] text-[#0F172A] dark:text-[#CBE4EA] hover:bg-brand-tint/40 dark:hover:bg-[#18282E]"
                     }`}
                   >
                     #{idx + 1} {rule.image || t.previewNoImage}
@@ -554,11 +545,11 @@ export function SignaturePreviewModal({
             {selectedRule && (
               <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#1E2D33] space-y-2.5">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-[#0F172A] dark:text-[#F1F8FA]">
-                  <Move className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#85D1DB]" />
+                  <Move className="w-3.5 h-3.5 text-brand-ink dark:text-brand-primary" />
                   <span>{t.previewSelectedRule}</span>
                 </div>
 
-                <div className="px-2.5 py-1.5 rounded-xl text-[11px] font-medium bg-[#C9FDF2]/50 dark:bg-[#162B31] text-[#0F172A] dark:text-[#85D1DB]">
+                <div className="px-2.5 py-1.5 rounded-xl text-[11px] font-medium bg-brand-tint/50 dark:bg-[#162B31] text-[#0F172A] dark:text-brand-primary">
                   {statusText()}
                 </div>
 
@@ -657,7 +648,7 @@ export function SignaturePreviewModal({
               <button
                 type="button"
                 onClick={() => onApply(editedRules)}
-                className="flex-1 px-4 py-2 rounded-xl text-xs font-bold bg-[#85D1DB] text-[#0F172A] hover:brightness-95 transition-all dark:shadow-[0_0_14px_rgba(133,209,219,0.25)]"
+                className="flex-1 px-4 py-2 rounded-xl text-xs font-bold bg-brand-primary text-[#0F172A] hover:brightness-95 transition-all dark:shadow-[0_0_14px_rgba(133,209,219,0.25)]"
               >
                 {t.previewBtnApply}
               </button>

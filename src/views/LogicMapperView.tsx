@@ -338,7 +338,6 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
         <p className="text-xs text-[#475569] dark:text-[#94B4BC] mt-1">{t.logicDesc}</p>
       </div>
 
-      {/* Primary Form Card */}
       <section className="rounded-2xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-white dark:bg-[#111A1E] p-4 shadow-xs space-y-3.5">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 items-end">
           <label className="block space-y-1.5">
@@ -348,7 +347,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
             <select
               value={config.work_mode}
               onChange={(e) => setConfig({ ...config, work_mode: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#85D1DB]"
+              className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] text-xs font-medium focus:outline-none focus:ring-2 focus:ring-brand-primary"
             >
               <option value="create_from_files">{t.logicWmodeCreate}</option>
               <option value="existing_folders">{t.logicWmodeExisting}</option>
@@ -378,7 +377,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
                 type="text"
                 value={config.month_label}
                 onChange={(e) => setConfig({ ...config, month_label: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] focus:outline-none focus:ring-2 focus:ring-[#85D1DB]"
+                className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] focus:outline-none focus:ring-2 focus:ring-brand-primary"
               />
             </label>
             <label className="space-y-1">
@@ -389,7 +388,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
                 type="text"
                 value={config.folder_template}
                 onChange={(e) => setConfig({ ...config, folder_template: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] font-mono focus:outline-none focus:ring-2 focus:ring-[#85D1DB]"
+                className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] font-mono focus:outline-none focus:ring-2 focus:ring-brand-primary"
               />
             </label>
             <label className="space-y-1">
@@ -400,7 +399,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
                 type="text"
                 value={config.file_fallback_regex}
                 onChange={(e) => setConfig({ ...config, file_fallback_regex: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] font-mono focus:outline-none focus:ring-2 focus:ring-[#85D1DB]"
+                className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] font-mono focus:outline-none focus:ring-2 focus:ring-brand-primary"
               />
             </label>
             <label className="space-y-1">
@@ -411,7 +410,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
                 type="text"
                 value={config.ignore_keys}
                 onChange={(e) => setConfig({ ...config, ignore_keys: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] font-mono focus:outline-none focus:ring-2 focus:ring-[#85D1DB]"
+                className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] font-mono focus:outline-none focus:ring-2 focus:ring-brand-primary"
               />
             </label>
           </div>
@@ -425,7 +424,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
                 type="text"
                 value={config.target_regex}
                 onChange={(e) => setConfig({ ...config, target_regex: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] font-mono focus:outline-none focus:ring-2 focus:ring-[#85D1DB]"
+                className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] font-mono focus:outline-none focus:ring-2 focus:ring-brand-primary"
               />
             </label>
             <label className="space-y-1">
@@ -451,7 +450,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
               type="button"
               disabled={!rootDir.trim()}
               onClick={() => backendCall("fs.open_path", { path: rootDir }).catch(() => {})}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30] disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-brand-tint/40 dark:hover:bg-[#192A30] disabled:opacity-40"
             >
               <FolderOpen className="w-3.5 h-3.5" />
               <span>{t.btnOpenFolder}</span>
@@ -477,7 +476,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
               type="button"
               disabled={running}
               onClick={() => void handlePreview()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#B3EBF2]/70 dark:bg-[#173138] text-[#0F172A] dark:text-[#85D1DB] hover:bg-[#B3EBF2] dark:hover:bg-[#1E404A]"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-soft/70 dark:bg-[#173138] text-[#0F172A] dark:text-brand-primary hover:bg-brand-soft dark:hover:bg-[#1E404A]"
             >
               <Eye className="w-3.5 h-3.5" />
               <span>{t.logicBtnPreview}</span>
@@ -487,7 +486,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
               type="button"
               disabled={running}
               onClick={handleRun}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#85D1DB] text-[#0F172A] hover:brightness-95 disabled:opacity-50 transition-all duration-200 ease-out dark:shadow-[0_0_16px_rgba(133,209,219,0.22)]"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-brand-primary text-[#0F172A] hover:brightness-95 disabled:opacity-50 transition-all duration-200 ease-out dark:shadow-[0_0_16px_rgba(133,209,219,0.22)]"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
               <span>{t.logicBtnRun}</span>
@@ -496,7 +495,6 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
         </div>
       </section>
 
-      {/* Accordion 1 (Collapsed by default): Source Paths & Alias Table */}
       <AccordionCard
         title={t.logicAccordionConfig}
         icon={<SlidersHorizontal className="w-4 h-4" />}
@@ -508,7 +506,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
             <button
               type="button"
               onClick={handleSaveConfig}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30]"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-brand-tint/40 dark:hover:bg-[#192A30]"
             >
               <Save className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">{t.btnSaveRules}</span>
@@ -516,7 +514,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
             <button
               type="button"
               onClick={handleResetConfig}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30]"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-brand-tint/40 dark:hover:bg-[#192A30]"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span className="hidden lg:inline">{t.btnResetRules}</span>
@@ -525,7 +523,6 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
         }
       >
         <div className="space-y-3">
-          {/* Sub-tab switch */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex p-1 rounded-xl bg-[#F1F5F9] dark:bg-[#162227] border border-[#E2E8F0] dark:border-[#1E2D33]">
               <button
@@ -533,7 +530,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
                 onClick={() => setConfigTab("sources")}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 ${
                   configTab === "sources"
-                    ? "bg-[#B3EBF2] text-[#0F172A] dark:bg-[#1C3840] dark:text-[#85D1DB]"
+                    ? "bg-brand-soft text-[#0F172A] dark:bg-[#1C3840] dark:text-brand-primary"
                     : "text-[#475569] dark:text-[#94B4BC]"
                 }`}
               >
@@ -544,7 +541,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
                 onClick={() => setConfigTab("aliases")}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 ${
                   configTab === "aliases"
-                    ? "bg-[#B3EBF2] text-[#0F172A] dark:bg-[#1C3840] dark:text-[#85D1DB]"
+                    ? "bg-brand-soft text-[#0F172A] dark:bg-[#1C3840] dark:text-brand-primary"
                     : "text-[#475569] dark:text-[#94B4BC]"
                 }`}
               >
@@ -570,7 +567,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
                     },
                   })
                 }
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#B3EBF2]/70 dark:bg-[#173138] text-[#0F172A] dark:text-[#85D1DB] hover:bg-[#B3EBF2]"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-brand-soft/70 dark:bg-[#173138] text-[#0F172A] dark:text-brand-primary hover:bg-brand-soft"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>{t.logicBtnAddSource}</span>
@@ -580,7 +577,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
                 <button
                   type="button"
                   onClick={handleBulkUpload}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#B3EBF2]/75 dark:bg-[#173138] text-[#0F172A] dark:text-[#85D1DB] hover:bg-[#B3EBF2]"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-brand-soft/75 dark:bg-[#173138] text-[#0F172A] dark:text-brand-primary hover:bg-brand-soft"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5" />
                   <span>{t.logicBtnBulkUpload}</span>
@@ -588,7 +585,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
                 <button
                   type="button"
                   onClick={handleDownloadAliasMockup}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30]"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-brand-tint/40 dark:hover:bg-[#192A30]"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>{t.btnDownloadMockup}</span>
@@ -601,7 +598,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
                       alias: { enabled: true, match_code: "", pt_name: "" },
                     })
                   }
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30]"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-brand-tint/40 dark:hover:bg-[#192A30]"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>{t.logicBtnAddAlias}</span>
@@ -629,7 +626,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
                   </thead>
                   <tbody className="divide-y divide-[#E2E8F0]/70 dark:divide-[#1E2D33]">
                     {config.rules.map((r, idx) => (
-                      <tr key={idx} className="hover:bg-[#C9FDF2]/25 dark:hover:bg-[#16252B]">
+                      <tr key={idx} className="hover:bg-brand-tint/25 dark:hover:bg-[#16252B]">
                         <td className="py-2 px-2.5">
                           <ToggleSwitch
                             checked={Boolean(r.enabled)}
@@ -652,7 +649,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
                           <button
                             type="button"
                             onClick={() => setEditingSource({ idx, rule: { ...r } })}
-                            className="p-1.5 rounded-lg hover:bg-[#B3EBF2]/60 dark:hover:bg-[#1D343C] mr-1"
+                            className="p-1.5 rounded-lg hover:bg-brand-soft/60 dark:hover:bg-[#1D343C] mr-1"
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
@@ -682,7 +679,6 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
             </div>
           ) : (
             <div className="space-y-2.5">
-              {/* Filter & Sort Bar for PT Alias Table */}
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative flex-1 min-w-[200px]">
                   <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -691,7 +687,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
                     value={aliasSearch}
                     onChange={(e) => setAliasSearch(e.target.value)}
                     placeholder={t.logicSearchAliasPh}
-                    className="w-full pl-8 pr-7 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] text-xs focus:outline-none focus:ring-2 focus:ring-[#85D1DB]"
+                    className="w-full pl-8 pr-7 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] text-xs focus:outline-none focus:ring-2 focus:ring-brand-primary"
                   />
                   {aliasSearch && (
                     <button
@@ -711,7 +707,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
                     setAliasStatusFilter(e.target.value as "all" | "active" | "inactive")
                   }
                   aria-label="Filter status"
-                  className="px-2.5 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#85D1DB]"
+                  className="px-2.5 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] text-xs font-medium focus:outline-none focus:ring-2 focus:ring-brand-primary"
                 >
                   <option value="all">{t.logicFilterAll}</option>
                   <option value="active">{t.logicFilterActive}</option>
@@ -731,7 +727,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
                     )
                   }
                   aria-label="Sort aliases"
-                  className="px-2.5 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#85D1DB]"
+                  className="px-2.5 py-1.5 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] text-xs font-medium focus:outline-none focus:ring-2 focus:ring-brand-primary"
                 >
                   <option value="default">{t.logicSortDefault}</option>
                   <option value="code_asc">{t.logicSortCodeAsc}</option>
@@ -783,7 +779,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
                     </thead>
                     <tbody className="divide-y divide-[#E2E8F0]/70 dark:divide-[#1E2D33]">
                       {filteredAliases.map(({ alias: al, origIdx }) => (
-                        <tr key={origIdx} className="hover:bg-[#C9FDF2]/25 dark:hover:bg-[#16252B]">
+                        <tr key={origIdx} className="hover:bg-brand-tint/25 dark:hover:bg-[#16252B]">
                           <td className="py-2 px-2.5">
                             <ToggleSwitch
                               checked={Boolean(al.enabled)}
@@ -801,7 +797,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
                           </td>
                           <td className="py-2 px-2.5 font-mono font-semibold">{al.match_code}</td>
                           <td className="py-2 px-2.5">
-                            <span className="px-2 py-0.5 rounded-lg bg-[#C9FDF2]/60 dark:bg-[#162C33] font-semibold">
+                            <span className="px-2 py-0.5 rounded-lg bg-brand-tint/60 dark:bg-[#162C33] font-semibold">
                               {al.pt_name}
                             </span>
                           </td>
@@ -809,7 +805,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
                             <button
                               type="button"
                               onClick={() => setEditingAlias({ idx: origIdx, alias: { ...al } })}
-                              className="p-1.5 rounded-lg hover:bg-[#B3EBF2]/60 dark:hover:bg-[#1D343C] mr-1"
+                              className="p-1.5 rounded-lg hover:bg-brand-soft/60 dark:hover:bg-[#1D343C] mr-1"
                             >
                               <Pencil className="w-3.5 h-3.5" />
                             </button>
@@ -838,7 +834,6 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
         </div>
       </AccordionCard>
 
-      {/* Accordion 2 (Collapsed by default, auto-expands on Preview / Run) */}
       <AccordionCard
         title={t.logicAccordionOutput}
         icon={<Table2 className="w-4 h-4" />}
@@ -877,7 +872,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
                   ? "bg-[#B6F2D1] text-[#064E3B] border-[#86E3B4]"
                   : status.kind === "error"
                   ? "bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-200 border-rose-200 dark:border-rose-800"
-                  : "bg-[#C9FDF2]/45 dark:bg-[#162B31] text-[#0F172A] dark:text-[#85D1DB] border-[#85D1DB]/40"
+                  : "bg-brand-tint/45 dark:bg-[#162B31] text-[#0F172A] dark:text-brand-primary border-brand-primary/40"
               }`}
             >
               {status.text}
@@ -887,7 +882,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
           {running && (
             <div className="h-2 rounded-full bg-[#E2E8F0] dark:bg-[#1E2D33] overflow-hidden">
               <div
-                className="h-full bg-[#85D1DB] transition-all duration-200"
+                className="h-full bg-brand-primary transition-all duration-200"
                 style={{ width: `${progress}%` }}
               />
             </div>
@@ -912,7 +907,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0]/70 dark:divide-[#1E2D33]">
                   {entries.map((e, i) => (
-                    <tr key={i} className="hover:bg-[#C9FDF2]/25 dark:hover:bg-[#16252B]">
+                    <tr key={i} className="hover:bg-brand-tint/25 dark:hover:bg-[#16252B]">
                       <td className="py-2 px-2.5 font-medium">{e.folder_name}</td>
                       <td className="py-2 px-2.5 font-mono font-semibold">{e.key || "-"}</td>
                       <td className="py-2 px-2.5">{e.rule_name}</td>
@@ -926,7 +921,7 @@ export function LogicMapperView({ t }: LogicMapperViewProps) {
                               ? "bg-[#B6F2D1] text-[#064E3B]"
                               : ["no_key", "no_source_dir", "not_found", "error"].includes(e.status)
                               ? "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200"
-                              : "bg-[#B3EBF2]/60 text-[#0F172A] dark:bg-[#162C33] dark:text-[#85D1DB]"
+                              : "bg-brand-soft/60 text-[#0F172A] dark:bg-[#162C33] dark:text-brand-primary"
                           }`}
                         >
                           {logicStatusLabel(e.status)}

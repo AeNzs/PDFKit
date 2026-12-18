@@ -2,18 +2,88 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme inline {
+  --color-brand-primary: var(--brand-primary);
+  --color-brand-primary-hover: var(--brand-primary-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-soft-hover: var(--brand-soft-hover);
+  --color-brand-tint: var(--brand-tint);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-dark-soft: var(--brand-dark-soft);
+  --color-brand-dark-hover: var(--brand-dark-hover);
+}
+
 @layer base {
-  :root {
+  :root,
+  :root[data-accent="aqua"] {
     --app-bg: #f8fafc;
     --app-surface: #ffffff;
     --app-border: #e2e8f0;
     --app-text: #0f172a;
     --app-muted: #475569;
-    --accent-aqua: #85d1db;
-    --accent-ice: #b3ebf2;
-    --accent-mint: #b6f2d1;
-    --accent-mint-text: #064e3b;
-    --accent-mist: #c9fdf2;
+    --brand-primary: #85d1db;
+    --brand-primary-hover: #6ec3ce;
+    --brand-soft: #b3ebf2;
+    --brand-soft-hover: #9be2ec;
+    --brand-tint: #c9fdf2;
+    --brand-ink: #0f766e;
+    --brand-dark-soft: #163038;
+    --brand-dark-hover: #17252a;
+  }
+
+  :root[data-accent="rose"] {
+    --brand-primary: #f5a3b7;
+    --brand-primary-hover: #ec86a0;
+    --brand-soft: #fbcfe8;
+    --brand-soft-hover: #f9a8d4;
+    --brand-tint: #fce7f3;
+    --brand-ink: #be185d;
+    --brand-dark-soft: #361926;
+    --brand-dark-hover: #29151e;
+  }
+
+  :root[data-accent="sand"] {
+    --brand-primary: #f2c078;
+    --brand-primary-hover: #eab05e;
+    --brand-soft: #fde6b8;
+    --brand-soft-hover: #fbd692;
+    --brand-tint: #fef3c7;
+    --brand-ink: #b45309;
+    --brand-dark-soft: #2d2416;
+    --brand-dark-hover: #241d14;
+  }
+
+  :root[data-accent="sage"] {
+    --brand-primary: #82d4a6;
+    --brand-primary-hover: #62c48e;
+    --brand-soft: #bbf7d0;
+    --brand-soft-hover: #86efac;
+    --brand-tint: #dcfce7;
+    --brand-ink: #15803d;
+    --brand-dark-soft: #132e24;
+    --brand-dark-hover: #12241e;
+  }
+
+  :root[data-accent="violet"] {
+    --brand-primary: #c4b5fd;
+    --brand-primary-hover: #a78bfa;
+    --brand-soft: #ddd6fe;
+    --brand-soft-hover: #c4b5fd;
+    --brand-tint: #ede9fe;
+    --brand-ink: #6d28d9;
+    --brand-dark-soft: #251d3b;
+    --brand-dark-hover: #1d172e;
+  }
+
+  :root[data-accent="stone"] {
+    --brand-primary: #d6d3d1;
+    --brand-primary-hover: #c2beb9;
+    --brand-soft: #e7e5e4;
+    --brand-soft-hover: #d6d3d1;
+    --brand-tint: #f5f5f4;
+    --brand-ink: #44403c;
+    --brand-dark-soft: #292524;
+    --brand-dark-hover: #211e1d;
   }
 
   .dark {
@@ -24,6 +94,35 @@
     --app-muted: #94b4bc;
   }
 
+  :root,
+  :root[data-font="system"] {
+    --app-font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+  }
+
+  :root[data-font="jakarta"] {
+    --app-font: "Plus Jakarta Sans", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  }
+
+  :root[data-font="cjk"] {
+    --app-font: "Microsoft YaHei UI", "Microsoft YaHei", "DengXian", "Segoe UI", sans-serif;
+  }
+
+  :root[data-font="mono"] {
+    --app-font: "Cascadia Mono", "Cascadia Code", "Consolas", "Microsoft YaHei UI", monospace;
+  }
+
+  html[data-font-size="compact"] {
+    font-size: 14.5px;
+  }
+
+  html[data-font-size="normal"] {
+    font-size: 16px;
+  }
+
+  html[data-font-size="large"] {
+    font-size: 17.5px;
+  }
+
   html,
   body,
   #root {
@@ -32,7 +131,7 @@
     overflow: hidden;
     background-color: var(--app-bg);
     color: var(--app-text);
-    font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    font-family: var(--app-font);
     -webkit-font-smoothing: antialiased;
     user-select: none;
   }
@@ -71,7 +170,7 @@
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: rgba(133, 209, 219, 0.28);
+  background: color-mix(in srgb, var(--brand-primary) 30%, transparent);
 }
 
 ::-webkit-scrollbar-thumb:hover {

@@ -30,6 +30,7 @@ logic_mapper_rules.json
 excel_custom_layouts.json
 contract_extractor_config.json
 audit_rules.json
+ai_settings.json
 *.log
 
 # Python bytecode & caches

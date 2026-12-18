@@ -315,7 +315,6 @@ export function ListExporterView({ t }: ListExporterViewProps) {
         <p className="text-xs text-[#475569] dark:text-[#94B4BC] mt-1">{t.exportDesc}</p>
       </div>
 
-      {/* Primary Form Card */}
       <section className="rounded-2xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-white dark:bg-[#111A1E] p-4 shadow-xs space-y-4">
         <DropZoneInput
           label={t.lblScanFolder}
@@ -329,14 +328,13 @@ export function ListExporterView({ t }: ListExporterViewProps) {
           recentLabel={t.recentPathsTitle}
         />
 
-        {/* Mode Switcher: Lists vs Folder Audit */}
         <div className="inline-flex p-1 rounded-xl bg-[#F8FAFC] dark:bg-[#0E1619] border border-[#E2E8F0] dark:border-[#1E2D33]">
           <button
             type="button"
             onClick={() => setViewMode("lists")}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
               viewMode === "lists"
-                ? "bg-[#85D1DB] text-[#0F172A] shadow-xs"
+                ? "bg-brand-primary text-[#0F172A] shadow-xs"
                 : "text-[#475569] dark:text-[#94B4BC]"
             }`}
           >
@@ -348,7 +346,7 @@ export function ListExporterView({ t }: ListExporterViewProps) {
             onClick={() => setViewMode("audit")}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
               viewMode === "audit"
-                ? "bg-[#85D1DB] text-[#0F172A] shadow-xs"
+                ? "bg-brand-primary text-[#0F172A] shadow-xs"
                 : "text-[#475569] dark:text-[#94B4BC]"
             }`}
           >
@@ -404,7 +402,7 @@ export function ListExporterView({ t }: ListExporterViewProps) {
                 <button
                   type="button"
                   onClick={handleResetDefaultRules}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] text-[#475569] dark:text-[#94B4BC] hover:border-[#85D1DB]"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] text-[#475569] dark:text-[#94B4BC] hover:border-brand-primary"
                 >
                   <RotateCcw className="w-3 h-3" />
                   <span>{t.auditRuleResetBtn}</span>
@@ -412,14 +410,13 @@ export function ListExporterView({ t }: ListExporterViewProps) {
               </div>
             </div>
 
-            {/* Structured Rule Chips */}
             <div className="flex flex-wrap gap-2">
               {auditRules.map((rule, idx) => (
                 <div
                   key={`${rule.label}-${idx}`}
                   className={`inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs border transition-colors ${
                     editingRuleIdx === idx
-                      ? "bg-[#85D1DB]/30 border-[#0F766E] dark:border-[#85D1DB]"
+                      ? "bg-brand-primary/30 border-brand-ink dark:border-brand-primary"
                       : "bg-white dark:bg-[#111A1E] border-[#E2E8F0] dark:border-[#1E2D33]"
                   }`}
                 >
@@ -427,7 +424,7 @@ export function ListExporterView({ t }: ListExporterViewProps) {
                     {rule.label}
                   </span>
                   {rule.keywords.length > 0 && (
-                    <span className="px-1.5 py-0.5 rounded bg-[#B3EBF2]/55 dark:bg-[#173138] text-[10.5px] font-medium text-[#0F172A] dark:text-[#85D1DB]">
+                    <span className="px-1.5 py-0.5 rounded bg-brand-soft/55 dark:bg-[#173138] text-[10.5px] font-medium text-[#0F172A] dark:text-brand-primary">
                       {rule.keywords.join(" | ")}
                     </span>
                   )}
@@ -444,7 +441,7 @@ export function ListExporterView({ t }: ListExporterViewProps) {
                   <button
                     type="button"
                     onClick={() => startEditRule(idx)}
-                    className="p-0.5 text-[#0F766E] dark:text-[#85D1DB] hover:opacity-75"
+                    className="p-0.5 text-brand-ink dark:text-brand-primary hover:opacity-75"
                     aria-label={`Edit ${rule.label}`}
                   >
                     <Pencil className="w-3 h-3" />
@@ -461,7 +458,6 @@ export function ListExporterView({ t }: ListExporterViewProps) {
               ))}
             </div>
 
-            {/* Compact 4-Field Add / Edit Rule Form */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-2 border-t border-[#E2E8F0] dark:border-[#1E2D33]">
               <label className="block space-y-1">
                 <span className="text-[11px] font-semibold text-[#475569] dark:text-[#94B4BC]">
@@ -536,7 +532,7 @@ export function ListExporterView({ t }: ListExporterViewProps) {
                 type="button"
                 onClick={handleSaveRule}
                 disabled={!ruleLabel.trim() && !ruleKeywords.trim() && !ruleExtensions.trim()}
-                className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[#B3EBF2] hover:bg-[#9BE2EC] text-[#0F172A] disabled:opacity-40 whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-brand-soft hover:bg-brand-soft-hover text-[#0F172A] disabled:opacity-40 whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>{editingRuleIdx !== null ? t.auditRuleSaveBtn : t.auditAddDocBtn}</span>
@@ -550,7 +546,7 @@ export function ListExporterView({ t }: ListExporterViewProps) {
             type="button"
             disabled={!targetDir.trim()}
             onClick={() => backendCall("fs.open_path", { path: targetDir }).catch(() => {})}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30] disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-brand-tint/40 dark:hover:bg-[#192A30] disabled:opacity-40"
           >
             <FolderOpen className="w-3.5 h-3.5" />
             <span>{t.btnOpenFolder}</span>
@@ -561,7 +557,7 @@ export function ListExporterView({ t }: ListExporterViewProps) {
               <button
                 type="button"
                 onClick={handlePreview}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#B3EBF2]/70 dark:bg-[#173138] text-[#0F172A] dark:text-[#85D1DB] hover:bg-[#B3EBF2] dark:hover:bg-[#1E404A]"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-soft/70 dark:bg-[#173138] text-[#0F172A] dark:text-brand-primary hover:bg-brand-soft dark:hover:bg-[#1E404A]"
               >
                 <Eye className="w-3.5 h-3.5" />
                 <span>{t.btnPreviewExport}</span>
@@ -570,20 +566,19 @@ export function ListExporterView({ t }: ListExporterViewProps) {
               <button
                 type="button"
                 onClick={() => void handleRunAudit()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#B3EBF2]/70 dark:bg-[#173138] text-[#0F172A] dark:text-[#85D1DB] hover:bg-[#B3EBF2] dark:hover:bg-[#1E404A]"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-soft/70 dark:bg-[#173138] text-[#0F172A] dark:text-brand-primary hover:bg-brand-soft dark:hover:bg-[#1E404A]"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
                 <span>{t.auditRunBtn}</span>
               </button>
             )}
 
-            {/* Export Dropdown (Excel .xlsx / TXT .txt) */}
             <div ref={exportMenuRef} className="relative">
               <button
                 type="button"
                 onClick={() => setExportMenuOpen((o) => !o)}
                 aria-expanded={exportMenuOpen}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#85D1DB] text-[#0F172A] hover:brightness-95 transition-all duration-200 ease-out dark:shadow-[0_0_16px_rgba(133,209,219,0.22)]"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-brand-primary text-[#0F172A] hover:brightness-95 transition-all duration-200 ease-out dark:shadow-[0_0_16px_rgba(133,209,219,0.22)]"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" />
                 <span>{t.exportDropdownBtn}</span>
@@ -595,19 +590,19 @@ export function ListExporterView({ t }: ListExporterViewProps) {
               </button>
 
               {exportMenuOpen && (
-                <div className="absolute right-0 mt-1.5 w-48 z-40 rounded-xl border border-[#85D1DB]/45 dark:border-[#1E2D33] bg-white/95 dark:bg-[#111A1E]/95 backdrop-blur-xl shadow-xl p-1 space-y-0.5">
+                <div className="absolute right-0 mt-1.5 w-48 z-40 rounded-xl border border-brand-primary/45 dark:border-[#1E2D33] bg-white dark:bg-[#111A1E] shadow-xl p-1 space-y-0.5">
                   <button
                     type="button"
                     onClick={() => void handleExportFormat("excel")}
-                    className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-left text-[#0F172A] dark:text-[#F1F8FA] hover:bg-[#C9FDF2]/60 dark:hover:bg-[#163038] transition-colors"
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-left text-[#0F172A] dark:text-[#F1F8FA] hover:bg-brand-tint/60 dark:hover:bg-brand-dark-soft transition-colors"
                   >
-                    <FileSpreadsheet className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#85D1DB]" />
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-brand-ink dark:text-brand-primary" />
                     <span>{t.exportFormatExcel}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleExportFormat("txt")}
-                    className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-left text-[#0F172A] dark:text-[#F1F8FA] hover:bg-[#C9FDF2]/60 dark:hover:bg-[#163038] transition-colors"
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-left text-[#0F172A] dark:text-[#F1F8FA] hover:bg-brand-tint/60 dark:hover:bg-brand-dark-soft transition-colors"
                   >
                     <FileText className="w-3.5 h-3.5 text-[#475569] dark:text-[#94B4BC]" />
                     <span>{t.exportFormatTxt}</span>
@@ -619,7 +614,6 @@ export function ListExporterView({ t }: ListExporterViewProps) {
         </div>
       </section>
 
-      {/* Accordion Output (Collapsed by default, auto-opens on Preview / Audit / Export) */}
       <AccordionCard
         title={t.exportAccordionPreview}
         icon={<FileText className="w-4 h-4" />}
@@ -637,7 +631,7 @@ export function ListExporterView({ t }: ListExporterViewProps) {
             <button
               type="button"
               onClick={handleCopy}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30]"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-brand-tint/40 dark:hover:bg-[#192A30]"
             >
               {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copied ? t.exportCopied : t.exportCopyBtn}</span>
@@ -696,7 +690,7 @@ export function ListExporterView({ t }: ListExporterViewProps) {
                       onClick={() => setAuditFilter(fkey)}
                       className={`px-3 py-1 rounded-lg font-semibold transition-all ${
                         auditFilter === fkey
-                          ? "bg-[#85D1DB] text-[#0F172A]"
+                          ? "bg-brand-primary text-[#0F172A]"
                           : "text-[#475569] dark:text-[#94B4BC]"
                       }`}
                     >
@@ -724,7 +718,7 @@ export function ListExporterView({ t }: ListExporterViewProps) {
                       {filteredAuditRows.map((row) => (
                         <tr
                           key={row.folder_path}
-                          className="hover:bg-[#C9FDF2]/25 dark:hover:bg-[#16252B]"
+                          className="hover:bg-brand-tint/25 dark:hover:bg-[#16252B]"
                         >
                           <td className="py-2 px-3 font-semibold text-[#0F172A] dark:text-[#F1F8FA]">
                             {row.folder_name}
@@ -788,8 +782,8 @@ export function ListExporterView({ t }: ListExporterViewProps) {
                     onClick={() => setActiveTab(name)}
                     className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all duration-150 ${
                       name === activeTab
-                        ? "bg-[#B3EBF2] text-[#0F172A] dark:bg-[#173138] dark:text-[#85D1DB]"
-                        : "bg-[#F1F5F9] dark:bg-[#162227] text-[#475569] dark:text-[#94B4BC] hover:bg-[#C9FDF2]/45"
+                        ? "bg-brand-soft text-[#0F172A] dark:bg-[#173138] dark:text-brand-primary"
+                        : "bg-[#F1F5F9] dark:bg-[#162227] text-[#475569] dark:text-[#94B4BC] hover:bg-brand-tint/45"
                     }`}
                   >
                     {name}

@@ -1,17 +1,26 @@
 import { useCallback, useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { check, type Update } from "@tauri-apps/plugin-updater";
+import { SettingsModal } from "./components/SettingsModal";
 import { Sidebar } from "./components/Sidebar";
 import { TabBar } from "./components/TabBar";
 import { TitleBar } from "./components/TitleBar";
 import { UpdateModal } from "./components/UpdateModal";
+import { loadAppPrefs, saveAppPrefs } from "./lib/appPrefs";
 import { backendCall, isTauriRuntime } from "./lib/backend";
 import { fmt, UI_STRINGS } from "./lib/i18n";
 import { getGroupForTool, NAV_TOOLS } from "./lib/navigation";
+import { selectRecentPath } from "./lib/recentPaths";
 import type {
+  AccentThemeId,
+  AiSettings,
   AppInfo,
+  FontPresetId,
+  FontSizeId,
   LanguageCode,
   OpenableToolId,
   ReleaseInfo,
+  SettingsTabId,
   ThemeMode,
   ToolId,
 } from "./types/app";
@@ -25,17 +34,59 @@ import { ListExporterView } from "./views/ListExporterView";
 import { LogicMapperView } from "./views/LogicMapperView";
 import { PdfSignView } from "./views/PdfSignView";
 
+const DEFAULT_AI_SETTINGS: AiSettings = {
+  has_api_key: false,
+  model: "gemini-3.5-flash-lite",
+  available_models: [
+    {
+      id: "gemini-3.5-flash-lite",
+      label: "Gemini 3.5 Flash-Lite",
+      description: "Fastest & lowest cost for batch formatting",
+    },
+    {
+      id: "gemini-4-hydrogen",
+      label: "Gemini 4 Hydrogen",
+      description: "Balanced speed & bilingual accuracy",
+    },
+    {
+      id: "gemini-4-argon",
+      label: "Gemini 4 Argon",
+      description: "High reasoning accuracy for complex specs",
+    },
+    {
+      id: "gemini-4-neon",
+      label: "Gemini 4 Neon",
+      description: "Frontier intelligence for difficult layouts",
+    },
+    {
+      id: "gemma-4-31b-it",
+      label: "Gemma 4 31B",
+      description: "Open-weight Gemma 4 instruction model",
+    },
+  ],
+};
+
 export function App() {
-  const [lang, setLang] = useState<LanguageCode>("id");
-  const [theme, setTheme] = useState<ThemeMode>("light");
-  const [openTabs, setOpenTabs] = useState<OpenableToolId[]>(["pdf_sign"]);
-  const [activeTab, setActiveTab] = useState<ToolId>("pdf_sign");
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [initialPrefs] = useState(() => loadAppPrefs());
+  const [lang, setLang] = useState<LanguageCode>(initialPrefs.lang);
+  const [theme, setTheme] = useState<ThemeMode>(initialPrefs.theme);
+  const [accent, setAccent] = useState<AccentThemeId>(initialPrefs.accent);
+  const [font, setFont] = useState<FontPresetId>(initialPrefs.font);
+  const [fontSize, setFontSize] = useState<FontSizeId>(initialPrefs.fontSize);
+  const [openTabs, setOpenTabs] = useState<OpenableToolId[]>(initialPrefs.openTabs);
+  const [activeTab, setActiveTab] = useState<ToolId>(initialPrefs.activeTab);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(initialPrefs.sidebarCollapsed);
+  const [pinnedTools, setPinnedTools] = useState<OpenableToolId[]>(initialPrefs.pinnedTools);
+
+  const [aiSettings, setAiSettings] = useState<AiSettings>(DEFAULT_AI_SETTINGS);
+  const [settingsModal, setSettingsModal] = useState<{ open: boolean; tab: SettingsTabId }>({
+    open: false,
+    tab: "appearance",
+  });
 
   const [appInfo, setAppInfo] = useState<AppInfo>({
-    version: "1.2.3",
+    version: "1.2.4",
     repo: "AeNzs/PDFKit",
-    watermark: "by 许开能",
     signature_config_path: "",
     signature_settings_path: "",
     logic_config_path: "",
@@ -43,6 +94,7 @@ export function App() {
 
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateToast, setUpdateToast] = useState("");
+  const [nativeUpdate, setNativeUpdate] = useState<Update | null>(null);
   const [availableRelease, setAvailableRelease] = useState<ReleaseInfo | null>(null);
 
   const t = UI_STRINGS[lang];
@@ -57,6 +109,32 @@ export function App() {
   }, [theme]);
 
   useEffect(() => {
+    document.documentElement.dataset.accent = accent;
+  }, [accent]);
+
+  useEffect(() => {
+    document.documentElement.dataset.font = font;
+  }, [font]);
+
+  useEffect(() => {
+    document.documentElement.dataset.fontSize = fontSize;
+  }, [fontSize]);
+
+  useEffect(() => {
+    saveAppPrefs({
+      lang,
+      theme,
+      accent,
+      font,
+      fontSize,
+      sidebarCollapsed,
+      openTabs,
+      activeTab,
+      pinnedTools,
+    });
+  }, [lang, theme, accent, font, fontSize, sidebarCollapsed, openTabs, activeTab, pinnedTools]);
+
+  useEffect(() => {
     document.documentElement.lang = lang;
     document.title = t.appTitle;
     if (isTauriRuntime()) {
@@ -69,6 +147,22 @@ export function App() {
       if (!isTauriRuntime()) return;
       setCheckingUpdate(true);
       try {
+        try {
+          const update = await check();
+          if (update) {
+            setNativeUpdate(update);
+            setAvailableRelease(null);
+            return;
+          }
+          if (manual) {
+            setUpdateToast(fmt(t.updateUpToDate, { version: appInfo.version }));
+            setTimeout(() => setUpdateToast(""), 3500);
+          }
+          return;
+        } catch {
+          // Fall back to Python GitHub Releases checker when latest.json is missing or TLS proxy fails
+        }
+
         const res = await backendCall<{
           status: "ok" | "no_release";
           release?: ReleaseInfo;
@@ -76,6 +170,7 @@ export function App() {
         }>("updater.check");
         if (res.status === "ok" && res.release?.has_update) {
           setAvailableRelease(res.release);
+          setNativeUpdate(null);
         } else if (manual) {
           setUpdateToast(
             res.status === "no_release"
@@ -100,6 +195,11 @@ export function App() {
     if (!isTauriRuntime()) return;
     backendCall<AppInfo>("app.info")
       .then((info) => setAppInfo(info))
+      .catch(() => {});
+    backendCall<AiSettings>("ai.load_settings")
+      .then((cfg) => {
+        if (cfg && cfg.model) setAiSettings(cfg);
+      })
       .catch(() => {});
     const timer = setTimeout(() => {
       void checkUpdates(false);
@@ -135,6 +235,24 @@ export function App() {
     setActiveTab("home");
   }, []);
 
+  const handleTogglePin = useCallback((toolId: OpenableToolId) => {
+    setPinnedTools((prev) =>
+      prev.includes(toolId) ? prev.filter((id) => id !== toolId) : [...prev, toolId]
+    );
+  }, []);
+
+  const handleOpenRecent = useCallback(
+    (historyKey: string, toolId: OpenableToolId, path: string) => {
+      selectRecentPath(historyKey, path);
+      handleOpenTool(toolId);
+    },
+    [handleOpenTool]
+  );
+
+  const openSettings = useCallback((tab: SettingsTabId = "appearance") => {
+    setSettingsModal({ open: true, tab });
+  }, []);
+
   const activeGroup = activeTab === "home" ? undefined : getGroupForTool(activeTab);
   const breadcrumbGroup = activeGroup ? activeGroup.getLabel(t) : undefined;
   const breadcrumb = activeTab === "home" ? t.navHome : NAV_TOOLS[activeTab].getLabel(t);
@@ -145,12 +263,6 @@ export function App() {
         t={t}
         breadcrumbGroup={breadcrumbGroup}
         breadcrumb={breadcrumb}
-        lang={lang}
-        onLangChange={setLang}
-        theme={theme}
-        onThemeToggle={() => setTheme((prev) => (prev === "light" ? "dark" : "light"))}
-        checkingUpdate={checkingUpdate}
-        onCheckUpdate={() => void checkUpdates(true)}
       />
 
       <div className="flex-1 min-h-0 flex">
@@ -162,7 +274,9 @@ export function App() {
           collapsed={sidebarCollapsed}
           onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
           version={appInfo.version}
-          repo={appInfo.repo}
+          accent={accent}
+          aiSettings={aiSettings}
+          onOpenSettings={openSettings}
         />
 
         <div className="flex-1 min-w-0 flex flex-col">
@@ -178,7 +292,17 @@ export function App() {
           <main className="flex-1 min-w-0 overflow-y-auto p-5 md:p-6">
             <div className="max-w-5xl mx-auto">
               {activeTab === "home" && (
-                <HomeView t={t} openTabs={openTabs} onOpenTool={handleOpenTool} />
+                <HomeView
+                  t={t}
+                  openTabs={openTabs}
+                  pinnedTools={pinnedTools}
+                  accent={accent}
+                  aiSettings={aiSettings}
+                  onTogglePin={handleTogglePin}
+                  onOpenTool={handleOpenTool}
+                  onOpenRecent={handleOpenRecent}
+                  onOpenSettings={openSettings}
+                />
               )}
 
               {openTabs.map((tabId) => (
@@ -190,7 +314,13 @@ export function App() {
                   {tabId === "folder_merger" && <FolderMergerView t={t} />}
                   {tabId === "list_export" && <ListExporterView t={t} />}
                   {tabId === "bulk_rename" && <BulkRenameView t={t} />}
-                  {tabId === "contract_extractor" && <ContractExtractorView t={t} />}
+                  {tabId === "contract_extractor" && (
+                    <ContractExtractorView
+                      t={t}
+                      aiSettings={aiSettings}
+                      onOpenAiModal={() => openSettings("ai")}
+                    />
+                  )}
                 </div>
               ))}
             </div>
@@ -199,17 +329,45 @@ export function App() {
       </div>
 
       {updateToast && (
-        <div className="fixed bottom-4 right-4 z-40 px-4 py-2.5 rounded-2xl border border-[#85D1DB]/60 bg-white/95 dark:bg-[#111A1E]/95 backdrop-blur-md shadow-lg text-xs font-medium text-[#0F172A] dark:text-[#F1F8FA]">
+        <div className="fixed bottom-4 right-4 z-40 px-4 py-2.5 rounded-2xl border border-brand-primary/60 bg-white dark:bg-[#111A1E] shadow-lg text-xs font-medium text-[#0F172A] dark:text-[#F1F8FA]">
           {updateToast}
         </div>
       )}
 
       <UpdateModal
         t={t}
-        open={availableRelease !== null}
+        open={nativeUpdate !== null || availableRelease !== null}
         currentVersion={appInfo.version}
+        repo={appInfo.repo}
+        nativeUpdate={nativeUpdate}
         release={availableRelease}
-        onClose={() => setAvailableRelease(null)}
+        onClose={() => {
+          setNativeUpdate(null);
+          setAvailableRelease(null);
+        }}
+      />
+
+      <SettingsModal
+        t={t}
+        open={settingsModal.open}
+        initialTab={settingsModal.tab}
+        lang={lang}
+        onLangChange={setLang}
+        theme={theme}
+        onThemeChange={setTheme}
+        accent={accent}
+        onAccentChange={setAccent}
+        font={font}
+        onFontChange={setFont}
+        fontSize={fontSize}
+        onFontSizeChange={setFontSize}
+        aiSettings={aiSettings}
+        onAiSaved={(next) => setAiSettings(next)}
+        version={appInfo.version}
+        repo={appInfo.repo}
+        checkingUpdate={checkingUpdate}
+        onCheckUpdate={() => void checkUpdates(true)}
+        onClose={() => setSettingsModal((prev) => ({ ...prev, open: false }))}
       />
     </div>
   );

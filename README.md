@@ -1,11 +1,20 @@
-# Waresuite / 仓套件 (`v1.2.3`)
+# Waresuite / 仓套件 (`v1.2.4`)
 
-Aplikasi desktop Windows berbasis **Tauri v2 + React + Vite + Tailwind CSS + Lucide Icons** yang ditenagai mesin **Python Sidecar** (juga tetap menyertakan entri antarmuka PySide6 di `app.py`). Seluruh alur kerja dokumen kantor harian (PDF, Excel, kontrak, audit kelengkapan folder, hingga penataan massal) digabung dalam satu ruang kerja multibahasa (**Bahasa Indonesia**, **简体中文**, **English**) bertema **Aqua-Mint**, lengkap dengan:
+Aplikasi desktop Windows berbasis **Tauri v2 + React + Vite + Tailwind CSS + Lucide Icons** yang ditenagai mesin **Python Sidecar**. Seluruh alur kerja dokumen kantor harian (PDF, Excel, kontrak, audit kelengkapan folder, hingga penataan massal) digabung dalam satu ruang kerja multibahasa (**Bahasa Indonesia**, **简体中文**, **English**), lengkap dengan:
 
 - **Sidebar Dropdown 3 Grup + Mode Ciut:** Mengelompokkan **8 modul kerja** secara rapi dalam 3 kategori (*PDF & Tanda Tangan*, *Penataan File*, *Utilitas File*).
-- **Browser-Style Keep-Alive Tabs & Home Dashboard:** Buka beberapa modul bersamaan sebagai tab tanpa kehilangan input/hasil, disertai dashboard **Home**.
-- **Riwayat Jalur Terakhir (*Recent Paths*):** Setiap input folder/file otomatis mengingat jalur terakhir dan menyediakan tombol riwayat cepat.
-- **Titlebar Kustom & Navigasi Bahasa Murni (`ID` | `中文` | `EN`):** Pengalih bahasa animasi (*sliding pill*), **Mode Terang / Gelap**, dan tombol pintas **GitHub** & **Instagram** di footer sidebar.
+- **Browser-Style Keep-Alive Tabs & Home Dashboard:** Buka beberapa modul bersamaan sebagai tab tanpa kehilangan input/hasil, disertai dashboard **Home** dengan *Pinned Tools*, *Recent Workspaces*, dan chip pengaturan cepat.
+- **Pengaturan Terpadu & Kustomisasi Tampilan:** Pilih **6 preset aksen warna** (WCAG AA), **4 font offline** (*Plus Jakarta Sans* dibundel lokal), **3 ukuran teks**, **Mode Terang / Gelap**, dan **3 bahasa murni** (`ID` | `中文` | `EN`) dari modal Pengaturan di footer sidebar.
+- **In-App Auto-Updater (Tauri v2):** Pengecekan, pengunduhan bertanda tangan (`.sig`), dan instalasi rilis terbaru langsung dari tab *Tentang & Update*.
+
+---
+
+## Pembaruan Utama v1.2.4
+
+- **Excel ke PDF (WPS `DISPIMG` Hybrid + Zoom Preview):** Gambar/logo WPS yang tertanam via formula `=DISPIMG(...)` / `=_xlfn.DISPIMG(...)` otomatis diekstrak secara read-only lalu dirender presisi via COM (`Shapes.AddPicture`), tanpa mengubah file `.xlsx` asli. Preview cetak kini mendukung zoom hingga **300%**, toggle **Pas Layar / 100%**, serta `Ctrl + Scroll`.
+- **Ekstrak Data Kontrak (AI / Offline Formatting + Addendum + Baris Kuning):** Mendukung **AI Formatting** (Google AI Studio + pengecekan model/kuota) dan **Offline Formatting**, fitur **Abaikan Baris Kuning** (RGB/theme fill detection), serta resolusi otomatis tabel **Addendum** agar data item terbaru menggantikan item kontrak awal.
+- **Bulk Rename File & Folder:** Ubah nama massal kini mencakup **file maupun folder**, baik melalui **Tabel Copas** maupun **Mode Cepat**.
+- **Antarmuka Minimalis & Tema Dinamis:** Titlebar ringkas, 6 palet warna yang dapat disesuaikan, font offline, ukuran teks, dan pembersihan kode legacy.
 
 ---
 
@@ -20,8 +29,8 @@ Aplikasi desktop Windows berbasis **Tauri v2 + React + Vite + Tailwind CSS + Luc
    - **Preview & Drag-Resize Presisi:** Tampilkan halaman PDF asli, geser kotak TTD dengan garis bantu *crosshair*, ubah ukuran lewat **4 sudut** dengan opsi **Kunci Rasio Aspek** (tahan `Shift` untuk bebas sementara), atau geser presisi via keyboard **Panah** (`1 pt` / `Shift+Panah` `5 pt`).
 
 2. **Excel ke PDF (*Print Driver* Live Preview)**
-   - Mengonversi 1 file Excel maupun seluruh folder (`.xlsx` / `.xls` / `.xlsm`) ke PDF menggunakan **Microsoft Excel / WPS COM** atau fallback otomatis berbasis `openpyxl` + `PyMuPDF`.
-   - **Live Print Preview & Pengaturan Lengkap:** Pilih orientasi (*Portrait/Landscape*), skala (*Fit Width / Fit 1 Page / Custom %*), margin (mm), perataan, dan garis grid sebelum mencetak.
+   - Mengonversi 1 file Excel maupun seluruh folder (`.xlsx` / `.xls` / `.xlsm`) ke PDF menggunakan **Microsoft Excel / WPS COM** atau fallback otomatis berbasis `openpyxl` + `PyMuPDF`, lengkap dengan dukungan **WPS `DISPIMG`** otomatis.
+   - **Live Print Preview, Zoom hingga 300% & Pengaturan Lengkap:** Pilih orientasi (*Portrait/Landscape*), skala (*Fit Width / Fit 1 Page / Custom %*), margin (mm), perataan, garis grid, serta zoom interaktif sebelum mencetak.
    - **Layout Kertas Kustom Tersimpan:** Buat, edit, dan simpan ukuran kertas khusus beserta preferensi margin/skala ke `%APPDATA%\PDF整理工具\excel_custom_layouts.json`.
 
 ### Grup 2: Penataan File
@@ -45,16 +54,17 @@ Aplikasi desktop Windows berbasis **Tauri v2 + React + Vite + Tailwind CSS + Luc
    - **Daftar File & Folder:** Buat `folderlist.txt`, `filelist.txt`, dan `folder_file_list.txt`.
    - **Dropdown Export (`Excel .xlsx` / `TXT .txt`):** Ekspor laporan multi-sheet Excel terformat (`Daftar_Folder`, `Daftar_File`, `Daftar_Folder_File`, `Audit_Kelengkapan`) atau file `.txt`.
 
-7. **Bulk Rename (`其他工具`)**
-   - **Mode Tabel Copas:** Tempel 2 kolom dari Excel (`Nama Lama` -> `Nama Baru`), dukung scan subfolder, pertahankan ekstensi, deteksi bentrok/duplikat, dan **Undo**.
-   - **Mode Cepat (*Quick Pattern*):** Ubah nama massal tanpa tabel dengan **Cari & Ganti teks**, **Prefix/Suffix**, **Ubah Huruf** (`UPPER`/`lower`/`Title`), **Filter Ekstensi**, serta **Penomoran Berurut**.
+7. **Bulk Rename (`File & Folder`)**
+   - **Mode Tabel Copas:** Tempel 2 kolom dari Excel (`Nama Lama` -> `Nama Baru`), dukung **file maupun folder** serta scan subfolder, pertahankan ekstensi untuk file, deteksi bentrok/duplikat, dan **Undo**.
+   - **Mode Cepat (*Quick Pattern*):** Ubah nama file/folder massal tanpa tabel dengan **Cari & Ganti teks**, **Prefix/Suffix**, **Ubah Huruf** (`UPPER`/`lower`/`Title`), **Filter Ekstensi**, serta **Penomoran Berurut**.
 
 8. **Ekstrak Data Kontrak (`Contract Extractor`)**
    - Ekstrak rincian item barang, metadata dokumen (`No Kontrak / PO`, `Supplier / Penjual`, `Pembeli`, `Tanggal Kontrak`), dan kode PT pemilik dari kumpulan file PO / Kontrak (`.xlsx`) menjadi 1 workbook rekap terformat (`Hasil_Rekap_Kontrak` + `Log_Error_Status`).
+   - Dilengkapi dropdown **Formatting** (**AI Formatting** via Google AI Studio maupun **Offline Formatting**), opsi **Abaikan Baris Kuning**, serta deteksi tabel **Addendum** agar item perubahan menggantikan data lama secara otomatis.
    - Mendukung kustomisasi kolom (`Kolom Tabel`, `Info Dokumen`, `Regex Nama File`, `Nama File`), inspeksi struktur sampel, pemindaian subfolder/multi-sheet (melewati sheet tersembunyi), deduplikasi otomatis, serta migrasi otomatis aturan (`contract_extractor_config.json`).
 
 ### Auto-Update & Cek Versi
-- Pengecekan rilis terbaru ke GitHub Releases secara otomatis saat aplikasi dibuka maupun manual lewat tombol **Cek Update** menggunakan `truststore` + `certifi` dan fallback web.
+- Mendukung pengecekan, unduhan bertanda tangan, dan pembaruan in-app langsung ke GitHub Releases via **Tauri v2 Updater** (`latest.json` + `.sig`) dengan fallback web jika diperlukan.
 
 ---
 
@@ -63,14 +73,14 @@ Aplikasi desktop Windows berbasis **Tauri v2 + React + Vite + Tailwind CSS + Luc
 Pengguna biasa **tidak perlu menginstal Python, Node.js, library apa pun, ataupun Microsoft Excel** (Microsoft Excel / WPS hanya opsional untuk rendering COM di fitur Excel ke PDF).
 
 ### File Installer
-- **Dari halaman GitHub Releases:** `Waresuite_1.2.3_x64-setup.exe` (NSIS) atau `Waresuite_1.2.3_x64_en-US.msi` (MSI) di https://github.com/AeNzs/PDFKit/releases
+- **Dari halaman GitHub Releases:** `Waresuite_1.2.4_x64-setup.exe` (NSIS) atau `Waresuite_1.2.4_x64_en-US.msi` (MSI) di https://github.com/AeNzs/PDFKit/releases
 - **Hasil build lokal:**
-  - `src-tauri\target\release\bundle\nsis\Waresuite_1.2.3_x64-setup.exe`
-  - `src-tauri\target\release\bundle\msi\Waresuite_1.2.3_x64_en-US.msi`
+  - `src-tauri\target\release\bundle\nsis\Waresuite_1.2.4_x64-setup.exe`
+  - `src-tauri\target\release\bundle\msi\Waresuite_1.2.4_x64_en-US.msi`
 - **Kebutuhan sistem:** Windows 10 / Windows 11 (64-bit)
 
 ### Langkah Instalasi
-1. Unduh file installer **`Waresuite_1.2.3_x64-setup.exe`** (disarankan) atau `.msi`.
+1. Unduh file installer **`Waresuite_1.2.4_x64-setup.exe`** (disarankan) atau `.msi`.
 2. Klik dua kali file installer tersebut.
    - Jika muncul jendela biru **Windows Defender SmartScreen** (*"Windows protected your PC"*), klik **More info** lalu klik **Run anyway**.
 3. Ikuti wizard instalasi sampai selesai lalu buka **`Waresuite`** dari Desktop atau Start Menu.
@@ -104,27 +114,21 @@ npm install
 npm run tauri dev
 ```
 
-### 2. Menjalankan UI PySide6 (Legacy)
-```powershell
-.\.venv\Scripts\python.exe app.py
-```
-
 ---
 
-## Build Ulang Installer (`Waresuite_1.2.3_x64-setup.exe`)
+## Build Ulang Installer (`Waresuite_1.2.4_x64-setup.exe`)
 
-Untuk mengompilasi Python sidecar `.exe` (`src-tauri\binaries\pdfkit-backend-x86_64-pc-windows-msvc.exe`) dan mem-build bundle installer NSIS & MSI Tauri v2:
+Untuk mengompilasi Python sidecar `.exe` (`src-tauri\binaries\pdfkit-backend-x86_64-pc-windows-msvc.exe`), mem-build bundle installer NSIS & MSI Tauri v2, serta menghasilkan manifest updater `latest.json`:
 
 ```powershell
 .\packaging\build_tauri.bat
 ```
 
 Hasil build tersedia di:
-- Installer NSIS: `src-tauri\target\release\bundle\nsis\Waresuite_1.2.3_x64-setup.exe`
-- Installer MSI: `src-tauri\target\release\bundle\msi\Waresuite_1.2.3_x64_en-US.msi`
+- Installer NSIS: `src-tauri\target\release\bundle\nsis\Waresuite_1.2.4_x64-setup.exe`
+- Manifest & Tanda Tangan Updater: `src-tauri\target\release\bundle\nsis\latest.json` & `.sig`
+- Installer MSI: `src-tauri\target\release\bundle\msi\Waresuite_1.2.4_x64_en-US.msi`
 - Aplikasi Release: `src-tauri\target\release\pdfkit.exe`
-
-*(Untuk skrip build versi PySide6 + Inno Setup 6 lama, tersedia di `.\packaging\build_exe.bat`.)*
 
 ---
 
@@ -134,13 +138,14 @@ Hasil build tersedia di:
 PDF整理工具/
 ├── backend/                     # Python NDJSON-RPC sidecar server
 │   └── sidecar_server.py
-├── core/                        # Mesin logika Python & kamus multibahasa
+├── core/                        # Mesin logika Python
+│   ├── ai_helper.py
 │   ├── bulk_renamer.py
 │   ├── contract_extractor.py
+│   ├── contract_formatter.py
 │   ├── excel_to_pdf.py
 │   ├── file_mover.py
 │   ├── folder_merger.py
-│   ├── i18n.py
 │   ├── list_exporter.py
 │   ├── logic_mapper.py
 │   ├── pdf_sign.py
@@ -149,24 +154,22 @@ PDF整理工具/
 ├── src/                         # Antarmuka React + TypeScript + Tailwind CSS
 │   ├── App.tsx
 │   ├── index.css
-│   ├── components/              # TitleBar, Sidebar, TabBar, AccordionCard, DropZoneInput, Modals
+│   ├── main.tsx
+│   ├── components/              # TitleBar, Sidebar, TabBar, SettingsModal, Modals
 │   ├── views/                   # HomeView + 8 modul kerja
-│   ├── lib/                     # Bridge IPC, navigasi, recentPaths, i18n frontend
+│   ├── lib/                     # Bridge IPC, appPrefs, recentPaths, i18n
 │   └── types/
-├── src-tauri/                   # Host Rust Tauri v2 & manajer proses sidecar
+├── src-tauri/                   # Host Rust Tauri v2, plugin updater & manajer sidecar
 │   ├── Cargo.toml
 │   ├── tauri.conf.json
 │   └── src/
-├── ui/                          # Antarmuka PySide6 (legacy)
 ├── assets/                      # Logo aplikasi (PNG & ICO)
 ├── public/                      # Aset statis frontend Vite
-├── packaging/                   # Skrip build Tauri, PyInstaller, dan Inno Setup
+├── packaging/                   # Skrip build Tauri, updater latest.json & ikon
 │   ├── build_tauri.bat
-│   ├── build_exe.bat
-│   ├── installer.iss
+│   ├── generate_latest_json.py
 │   └── make_icon.py
-├── app.py                       # Entry point PySide6 legacy
-├── DESIGN.md                    # Panduan sistem desain Aqua-Mint & aturan antislop-ui
+├── DESIGN.md                    # Panduan sistem desain & aturan antislop-ui
 ├── LICENSE-APACHE               # Lisensi Apache 2.0
 └── LICENSE-MIT                  # Lisensi MIT
 ```

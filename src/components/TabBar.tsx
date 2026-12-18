@@ -24,14 +24,13 @@ export function TabBar({
 
   return (
     <div className="h-10 shrink-0 flex items-center gap-1 px-3 border-b border-[#E2E8F0] dark:border-[#1E2D33] bg-white/80 dark:bg-[#0F171A]/90 select-none">
-      {/* Pinned Home tab */}
       <button
         type="button"
         onClick={() => onSelectTab("home")}
         className={`relative shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all duration-150 ${
           isHomeActive
-            ? "bg-[#B3EBF2] text-[#0F172A] dark:bg-[#163038] dark:text-[#85D1DB] shadow-xs"
-            : "text-[#475569] dark:text-[#94B4BC] hover:bg-[#C9FDF2]/45 dark:hover:bg-[#17252A] hover:text-[#0F172A] dark:hover:text-[#F1F8FA]"
+            ? "bg-brand-soft text-[#0F172A] dark:bg-brand-dark-soft dark:text-brand-primary shadow-xs"
+            : "text-[#475569] dark:text-[#94B4BC] hover:bg-brand-tint/45 dark:hover:bg-brand-dark-hover hover:text-[#0F172A] dark:hover:text-[#F1F8FA]"
         }`}
       >
         <Home className="w-3.5 h-3.5" />
@@ -42,7 +41,6 @@ export function TabBar({
         <div className="w-px h-4 bg-[#E2E8F0] dark:bg-[#1E2D33] mx-1 shrink-0" />
       )}
 
-      {/* Open tool tabs */}
       <div className="flex-1 min-w-0 flex items-center gap-1 overflow-x-auto">
         {openTabs.map((tabId) => {
           const def = NAV_TOOLS[tabId];
@@ -72,8 +70,8 @@ export function TabBar({
               }}
               className={`group relative shrink-0 inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 rounded-xl text-xs cursor-pointer transition-all duration-150 max-w-[210px] ${
                 isActive
-                  ? "bg-[#B3EBF2]/85 text-[#0F172A] font-semibold dark:bg-[#163038] dark:text-[#85D1DB] ring-1 ring-[#85D1DB]/60 dark:ring-[#85D1DB]/40"
-                  : "bg-[#F8FAFC] dark:bg-[#131E23] text-[#475569] dark:text-[#94B4BC] hover:bg-[#C9FDF2]/45 dark:hover:bg-[#17252A] hover:text-[#0F172A] dark:hover:text-[#F1F8FA] border border-[#E2E8F0]/80 dark:border-[#1E2D33]"
+                  ? "bg-brand-soft/85 text-[#0F172A] font-semibold dark:bg-brand-dark-soft dark:text-brand-primary ring-1 ring-brand-primary/60 dark:ring-brand-primary/40"
+                  : "bg-[#F8FAFC] dark:bg-[#131E23] text-[#475569] dark:text-[#94B4BC] hover:bg-brand-tint/45 dark:hover:bg-brand-dark-hover hover:text-[#0F172A] dark:hover:text-[#F1F8FA] border border-[#E2E8F0]/80 dark:border-[#1E2D33]"
               }`}
             >
               <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -87,7 +85,7 @@ export function TabBar({
                 }}
                 className={`p-0.5 rounded-lg transition-colors ${
                   isActive
-                    ? "hover:bg-[#0F172A]/10 dark:hover:bg-[#85D1DB]/20 text-[#0F172A] dark:text-[#85D1DB]"
+                    ? "hover:bg-[#0F172A]/10 dark:hover:bg-brand-primary/20 text-[#0F172A] dark:text-brand-primary"
                     : "opacity-60 group-hover:opacity-100 hover:bg-rose-500/15 hover:text-rose-600 dark:hover:text-rose-400"
                 }`}
               >

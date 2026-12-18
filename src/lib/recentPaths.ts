@@ -1,7 +1,8 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 const RECENT_STORAGE_KEY = "pdfkit_recent_paths_v1";
 const LAST_STORAGE_KEY = "pdfkit_last_paths_v1";
+const SELECT_PATH_EVENT = "waresuite:select-path";
 const MAX_RECENT = 5;
 
 function readMap(storageKey: string): Record<string, unknown> {
@@ -31,14 +32,14 @@ export function getRecentPaths(key: string): string[] {
   return val.filter((item): item is string => typeof item === "string" && item.trim() !== "");
 }
 
-export function getLastPath(key: string): string {
+function getLastPath(key: string): string {
   if (!key) return "";
   const map = readMap(LAST_STORAGE_KEY);
   const val = map[key];
   return typeof val === "string" ? val : "";
 }
 
-export function setLastPath(key: string, value: string): void {
+function setLastPath(key: string, value: string): void {
   if (!key) return;
   const map = readMap(LAST_STORAGE_KEY);
   const trimmed = value.trim();
@@ -80,12 +81,64 @@ export function clearRecentPaths(key: string): void {
   writeMap(RECENT_STORAGE_KEY, map);
 }
 
+export function listAllRecentEntries(): { key: string; path: string }[] {
+  const recentMap = readMap(RECENT_STORAGE_KEY);
+  const lastMap = readMap(LAST_STORAGE_KEY);
+  const seen = new Set<string>();
+  const entries: { key: string; path: string }[] = [];
+
+  for (const [key, rawList] of Object.entries(recentMap)) {
+    if (!Array.isArray(rawList)) continue;
+    for (const item of rawList) {
+      if (typeof item !== "string") continue;
+      const trimmed = item.trim();
+      if (!trimmed) continue;
+      const sig = `${key}::${trimmed.toLowerCase()}`;
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+      entries.push({ key, path: trimmed });
+    }
+  }
+
+  for (const [key, rawVal] of Object.entries(lastMap)) {
+    if (typeof rawVal !== "string") continue;
+    const trimmed = rawVal.trim();
+    if (!trimmed) continue;
+    const sig = `${key}::${trimmed.toLowerCase()}`;
+    if (seen.has(sig)) continue;
+    seen.add(sig);
+    entries.push({ key, path: trimmed });
+  }
+
+  return entries;
+}
+
+export function selectRecentPath(key: string, path: string): void {
+  if (!key || !path.trim()) return;
+  const trimmed = path.trim();
+  pushRecentPath(key, trimmed);
+  window.dispatchEvent(
+    new CustomEvent(SELECT_PATH_EVENT, { detail: { key, path: trimmed } })
+  );
+}
+
 /** Persist the last selected folder/file path per tool key in localStorage. */
 export function usePersistedPath(
   key: string,
   fallback = ""
 ): [string, (next: string) => void] {
   const [value, setValueState] = useState<string>(() => getLastPath(key) || fallback);
+
+  useEffect(() => {
+    const onSelectPath = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ key?: string; path?: string }>).detail;
+      if (detail?.key === key && typeof detail.path === "string") {
+        setValueState(detail.path);
+      }
+    };
+    window.addEventListener(SELECT_PATH_EVENT, onSelectPath);
+    return () => window.removeEventListener(SELECT_PATH_EVENT, onSelectPath);
+  }, [key]);
 
   const setValue = useCallback(
     (next: string) => {

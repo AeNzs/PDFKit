@@ -239,7 +239,6 @@ export function FileMoverView({ t }: FileMoverViewProps) {
         <p className="text-xs text-[#475569] dark:text-[#94B4BC] mt-1">{t.moverDesc}</p>
       </div>
 
-      {/* Primary Form Card */}
       <section className="rounded-2xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-white dark:bg-[#111A1E] p-4 shadow-xs space-y-3.5">
         <DropZoneInput
           label={t.lblRootFolder}
@@ -286,7 +285,7 @@ export function FileMoverView({ t }: FileMoverViewProps) {
               <span
                 className={`px-2 py-0.5 rounded-lg text-[10.5px] font-semibold ${
                   match.item_type === "folder"
-                    ? "bg-[#B3EBF2] text-[#0F172A] dark:bg-[#163038] dark:text-[#85D1DB]"
+                    ? "bg-brand-soft text-[#0F172A] dark:bg-brand-dark-soft dark:text-brand-primary"
                     : "bg-[#B6F2D1]/80 text-[#064E3B] dark:bg-[#10382C] dark:text-[#B6F2D1]"
                 }`}
               >
@@ -302,7 +301,7 @@ export function FileMoverView({ t }: FileMoverViewProps) {
               type="button"
               disabled={!rootDir.trim()}
               onClick={() => backendCall("fs.open_path", { path: rootDir }).catch(() => {})}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30] disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-brand-tint/40 dark:hover:bg-[#192A30] disabled:opacity-40"
             >
               <FolderOpen className="w-3.5 h-3.5" />
               <span>{t.btnOpenFolder}</span>
@@ -328,7 +327,7 @@ export function FileMoverView({ t }: FileMoverViewProps) {
               type="button"
               disabled={running}
               onClick={() => void handlePreview()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#B3EBF2]/70 dark:bg-[#173138] text-[#0F172A] dark:text-[#85D1DB] hover:bg-[#B3EBF2] dark:hover:bg-[#1E404A]"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-soft/70 dark:bg-[#173138] text-[#0F172A] dark:text-brand-primary hover:bg-brand-soft dark:hover:bg-[#1E404A]"
             >
               <Eye className="w-3.5 h-3.5" />
               <span>{t.btnLoadPreview}</span>
@@ -338,7 +337,7 @@ export function FileMoverView({ t }: FileMoverViewProps) {
               type="button"
               disabled={running}
               onClick={() => void handleMove()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#85D1DB] text-[#0F172A] hover:brightness-95 disabled:opacity-50 transition-all duration-200 ease-out dark:shadow-[0_0_16px_rgba(133,209,219,0.22)]"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-brand-primary text-[#0F172A] hover:brightness-95 disabled:opacity-50 transition-all duration-200 ease-out dark:shadow-[0_0_16px_rgba(133,209,219,0.22)]"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
               <span>{t.btnRunMove}</span>
@@ -347,7 +346,6 @@ export function FileMoverView({ t }: FileMoverViewProps) {
         </div>
       </section>
 
-      {/* Accordion Output (Collapsed by default, auto-opens on Preview / Run) */}
       <AccordionCard
         title={t.moverAccordionPreview}
         icon={<Table2 className="w-4 h-4" />}
@@ -386,7 +384,7 @@ export function FileMoverView({ t }: FileMoverViewProps) {
                   ? "bg-[#B6F2D1] text-[#064E3B] border-[#86E3B4]"
                   : status.kind === "error"
                   ? "bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-200 border-rose-200 dark:border-rose-800"
-                  : "bg-[#C9FDF2]/45 dark:bg-[#162B31] text-[#0F172A] dark:text-[#85D1DB] border-[#85D1DB]/40"
+                  : "bg-brand-tint/45 dark:bg-[#162B31] text-[#0F172A] dark:text-brand-primary border-brand-primary/40"
               }`}
             >
               {status.text}
@@ -396,7 +394,7 @@ export function FileMoverView({ t }: FileMoverViewProps) {
           {running && (
             <div className="h-2 rounded-full bg-[#E2E8F0] dark:bg-[#1E2D33] overflow-hidden">
               <div
-                className="h-full bg-[#85D1DB] transition-all duration-200"
+                className="h-full bg-brand-primary transition-all duration-200"
                 style={{ width: `${progress}%` }}
               />
             </div>
@@ -420,7 +418,7 @@ export function FileMoverView({ t }: FileMoverViewProps) {
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0]/70 dark:divide-[#1E2D33]">
                   {entries.map((entry) => (
-                    <tr key={entry.row} className="hover:bg-[#C9FDF2]/25 dark:hover:bg-[#16252B]">
+                    <tr key={entry.row} className="hover:bg-brand-tint/25 dark:hover:bg-[#16252B]">
                       <td className="py-2 px-2.5 font-mono">{entry.row}</td>
                       <td className="py-2 px-2.5 font-medium">{entry.item_name}</td>
                       <td className="py-2 px-2.5">
@@ -436,7 +434,7 @@ export function FileMoverView({ t }: FileMoverViewProps) {
                               ? "bg-[#B6F2D1] text-[#064E3B]"
                               : entry.status === "missing" || entry.status === "error"
                               ? "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200"
-                              : "bg-[#B3EBF2]/60 text-[#0F172A] dark:bg-[#162C33] dark:text-[#85D1DB]"
+                              : "bg-brand-soft/60 text-[#0F172A] dark:bg-[#162C33] dark:text-brand-primary"
                           }`}
                         >
                           {statusLabel(entry)}

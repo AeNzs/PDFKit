@@ -315,7 +315,7 @@ export function PasteMappingTable<T extends PasteTableBaseRow>({
         </thead>
         <tbody className="divide-y divide-[#E2E8F0]/70 dark:divide-[#1E2D33]">
           {rows.map((row, rowIdx) => (
-            <tr key={row.id} className="hover:bg-[#C9FDF2]/20 dark:hover:bg-[#16252B]/60">
+            <tr key={row.id} className="hover:bg-brand-tint/20 dark:hover:bg-[#16252B]/60">
               <td className="py-1.5 px-2 text-center font-mono text-[11px] text-[#475569] dark:text-[#94B4BC]">
                 {rowIdx + 1}
               </td>
@@ -335,7 +335,7 @@ export function PasteMappingTable<T extends PasteTableBaseRow>({
                         onChange={(e) => handleCellChange(rowIdx, col.key, e.target.value)}
                         onPaste={(e) => handleCellPaste(e, rowIdx, colIdx)}
                         onKeyDown={(e) => handleKeyDown(e, rowIdx, colIdx, scope)}
-                        className="w-full px-2 py-1.5 rounded-lg border border-transparent hover:border-[#E2E8F0] dark:hover:border-[#1E2D33] focus:border-[#85D1DB] bg-transparent focus:bg-white dark:focus:bg-[#111A1E] text-xs font-medium focus:outline-none disabled:opacity-50"
+                        className="w-full px-2 py-1.5 rounded-lg border border-transparent hover:border-[#E2E8F0] dark:hover:border-[#1E2D33] focus:border-brand-primary bg-transparent focus:bg-white dark:focus:bg-[#111A1E] text-xs font-medium focus:outline-none disabled:opacity-50"
                       >
                         {(col.options || []).map((opt) => (
                           <option key={opt.value} value={opt.value}>
@@ -356,7 +356,7 @@ export function PasteMappingTable<T extends PasteTableBaseRow>({
                         onChange={(e) => handleCellChange(rowIdx, col.key, e.target.value)}
                         onPaste={(e) => handleCellPaste(e, rowIdx, colIdx)}
                         onKeyDown={(e) => handleKeyDown(e, rowIdx, colIdx, scope)}
-                        className={`w-full px-2 py-1.5 rounded-lg border border-transparent hover:border-[#E2E8F0] dark:hover:border-[#1E2D33] focus:border-[#85D1DB] bg-transparent focus:bg-white dark:focus:bg-[#111A1E] text-xs focus:outline-none disabled:opacity-50 ${
+                        className={`w-full px-2 py-1.5 rounded-lg border border-transparent hover:border-[#E2E8F0] dark:hover:border-[#1E2D33] focus:border-brand-primary bg-transparent focus:bg-white dark:focus:bg-[#111A1E] text-xs focus:outline-none disabled:opacity-50 ${
                           col.mono ? "font-mono text-[11.5px]" : ""
                         }`}
                       />
@@ -395,11 +395,11 @@ export function PasteMappingTable<T extends PasteTableBaseRow>({
   const renderToolbar = (scope: "inline" | "full") => (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="flex items-center gap-2 min-w-0">
-        {icon && <span className="text-[#0F766E] dark:text-[#85D1DB] shrink-0">{icon}</span>}
+        {icon && <span className="text-brand-ink dark:text-brand-primary shrink-0">{icon}</span>}
         <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F1F8FA] truncate">
           {title}
         </span>
-        <span className="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-[#B3EBF2]/75 text-[#0F172A] dark:bg-[#163038] dark:text-[#85D1DB]">
+        <span className="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-brand-soft/75 text-[#0F172A] dark:bg-brand-dark-soft dark:text-brand-primary">
           {t.tblRowsCount.replace("{count}", String(filledCount))}
         </span>
         <span className="hidden lg:inline text-[11px] text-[#475569] dark:text-[#94B4BC]">
@@ -412,7 +412,7 @@ export function PasteMappingTable<T extends PasteTableBaseRow>({
           type="button"
           disabled={disabled}
           onClick={() => void handlePasteButton()}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[#B3EBF2]/75 dark:bg-[#173138] text-[#0F172A] dark:text-[#85D1DB] hover:bg-[#B3EBF2] disabled:opacity-40 transition-colors"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-brand-soft/75 dark:bg-[#173138] text-[#0F172A] dark:text-brand-primary hover:bg-brand-soft disabled:opacity-40 transition-colors"
         >
           <ClipboardPaste className="w-3.5 h-3.5" />
           <span>{t.tblPasteBtn}</span>
@@ -422,7 +422,7 @@ export function PasteMappingTable<T extends PasteTableBaseRow>({
           type="button"
           disabled={disabled}
           onClick={handleAddRow}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30] disabled:opacity-40 transition-colors"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-brand-tint/40 dark:hover:bg-[#192A30] disabled:opacity-40 transition-colors"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>{t.tblAddRow}</span>
@@ -433,7 +433,7 @@ export function PasteMappingTable<T extends PasteTableBaseRow>({
             type="button"
             disabled={disabled}
             onClick={onImportExcel}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30] disabled:opacity-40 transition-colors"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-brand-tint/40 dark:hover:bg-[#192A30] disabled:opacity-40 transition-colors"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
             <span>{t.tblImportExcel}</span>
@@ -454,7 +454,7 @@ export function PasteMappingTable<T extends PasteTableBaseRow>({
           type="button"
           onClick={() => setFullscreen(scope === "inline")}
           title={scope === "inline" ? t.tblFullscreen : t.tblExitFullscreen}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30] transition-colors"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-brand-tint/40 dark:hover:bg-[#192A30] transition-colors"
         >
           {scope === "inline" ? (
             <Maximize2 className="w-3.5 h-3.5" />
@@ -471,13 +471,13 @@ export function PasteMappingTable<T extends PasteTableBaseRow>({
 
   const renderHeaderAlert = () =>
     headerBanner ? (
-      <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[#C9FDF2]/60 dark:bg-[#162C33] border border-[#85D1DB]/50 text-xs text-[#0F172A] dark:text-[#CBE4EA]">
+      <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-brand-tint/60 dark:bg-[#162C33] border border-brand-primary/50 text-xs text-[#0F172A] dark:text-[#CBE4EA]">
         <span>{t.tblHeaderDetected}</span>
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={handleDropHeaderRow}
-            className="px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-[#85D1DB] text-[#0F172A] hover:brightness-95"
+            className="px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-brand-primary text-[#0F172A] hover:brightness-95"
           >
             {t.tblDropHeaderRow}
           </button>
@@ -503,11 +503,11 @@ export function PasteMappingTable<T extends PasteTableBaseRow>({
 
       {fullscreen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-[#0F172A]/45 dark:bg-black/65 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-[#0F172A]/45 dark:bg-black/65 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full h-full max-w-6xl rounded-2xl border border-[#85D1DB]/50 dark:border-[#1E2D33] bg-white/95 dark:bg-[#111A1E]/95 backdrop-blur-xl shadow-2xl p-4 sm:p-5 flex flex-col gap-3 min-h-0">
+          <div className="w-full h-full max-w-6xl rounded-2xl border border-brand-primary/50 dark:border-[#1E2D33] bg-white dark:bg-[#111A1E] shadow-2xl p-4 sm:p-5 flex flex-col gap-3 min-h-0">
             {renderToolbar("full")}
             {renderHeaderAlert()}
             {renderTableBody("full")}

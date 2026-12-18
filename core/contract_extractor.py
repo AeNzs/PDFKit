@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import colorsys
 import copy
 import json
 import os
@@ -7,9 +8,11 @@ import re
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
+import xml.etree.ElementTree as ET
 
 import openpyxl
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.styles.colors import COLOR_INDEX
 from openpyxl.utils import get_column_letter
 
 LogCallback = Optional[Callable[[str], None]]
@@ -174,6 +177,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "scan_subfolders": False,
     "all_sheets": False,
     "flatten_newlines": True,
+    "ignore_yellow_rows": True,
     "exclude_prefixes": ["~$", "Hasil_Rekap_Kontrak", "Hasil_Ekstrak_Kontrak"],
     "output_filename": "Hasil_Rekap_Kontrak.xlsx",
     "fields": copy.deepcopy(DEFAULT_FIELDS),
@@ -238,6 +242,8 @@ def sanitize_config(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         cfg["all_sheets"] = bool(raw.get("all_sheets"))
     if "flatten_newlines" in raw:
         cfg["flatten_newlines"] = bool(raw.get("flatten_newlines"))
+    if "ignore_yellow_rows" in raw:
+        cfg["ignore_yellow_rows"] = bool(raw.get("ignore_yellow_rows"))
     if "output_filename" in raw:
         out_name = str(raw.get("output_filename") or "").strip()
         if out_name:
@@ -365,6 +371,174 @@ def _is_row_number(val: Any) -> bool:
         return val > 0 and val.is_integer()
     text = str(val).strip().rstrip(".")
     return text.isdigit() and int(text) > 0
+
+
+_ADDENDUM_MARKERS = (
+    "addendum",
+    "补充协议",
+    "原合同内容",
+    "isi kontrak asli",
+    "作如下修订",
+    "合同需作如下修订",
+    "penyesuaian pada kontrak",
+    "变更后",
+    "修改后",
+    "修订后",
+    "merubah klausal",
+)
+
+_DEFAULT_THEME_HEX: List[str] = [
+    "FFFFFF",  # 0: lt1
+    "000000",  # 1: dk1
+    "EEECE1",  # 2: lt2
+    "1F497D",  # 3: dk2
+    "4F81BD",  # 4: accent1
+    "C0504D",  # 5: accent2
+    "9BBB59",  # 6: accent3
+    "8064A2",  # 7: accent4
+    "4BACC6",  # 8: accent5
+    "F79646",  # 9: accent6
+    "0000FF",  # 10: hlink
+    "800080",  # 11: folHlink
+]
+_THEME_SLOT_ORDER = (
+    "lt1",
+    "dk1",
+    "lt2",
+    "dk2",
+    "accent1",
+    "accent2",
+    "accent3",
+    "accent4",
+    "accent5",
+    "accent6",
+    "hlink",
+    "folHlink",
+)
+
+
+def _parse_hex_rgb(hex_str: str) -> Optional[Tuple[int, int, int]]:
+    cleaned = str(hex_str or "").strip().lstrip("#")
+    if len(cleaned) == 8:
+        if cleaned == "00000000":
+            return None
+        cleaned = cleaned[2:]
+    if len(cleaned) != 6:
+        return None
+    try:
+        return int(cleaned[0:2], 16), int(cleaned[2:4], 16), int(cleaned[4:6], 16)
+    except ValueError:
+        return None
+
+
+def _resolve_theme_colors(wb: Any) -> List[str]:
+    colors = list(_DEFAULT_THEME_HEX)
+    raw_theme = getattr(wb, "loaded_theme", None)
+    if not raw_theme:
+        return colors
+    try:
+        root = ET.fromstring(raw_theme)
+    except Exception:
+        return colors
+
+    slot_map: Dict[str, str] = {}
+    for elem in root.iter():
+        tag = elem.tag.rsplit("}", 1)[-1]
+        if tag in _THEME_SLOT_ORDER:
+            for child in elem:
+                ctag = child.tag.rsplit("}", 1)[-1]
+                val = child.attrib.get("lastClr") or child.attrib.get("val")
+                if ctag in ("srgbClr", "sysClr") and val and len(val) >= 6:
+                    slot_map[tag] = val[-6:].upper()
+                    break
+
+    for idx, slot_name in enumerate(_THEME_SLOT_ORDER):
+        if slot_name in slot_map:
+            colors[idx] = slot_map[slot_name]
+    return colors
+
+
+def _apply_tint(rgb: Tuple[int, int, int], tint: float) -> Tuple[int, int, int]:
+    if not tint:
+        return rgb
+    r, g, b = (c / 255.0 for c in rgb)
+    h, l, s = colorsys.rgb_to_hls(r, g, b)
+    if tint < 0:
+        l = l * (1.0 + tint)
+    else:
+        l = l * (1.0 - tint) + tint
+    l = max(0.0, min(1.0, l))
+    nr, ng, nb = colorsys.hls_to_rgb(h, l, s)
+    return int(round(nr * 255)), int(round(ng * 255)), int(round(nb * 255))
+
+
+def _get_cell_fill_rgb(cell: Any, theme_colors: List[str]) -> Optional[Tuple[int, int, int]]:
+    fill = getattr(cell, "fill", None)
+    if fill is None or not getattr(fill, "fill_type", None) or fill.fill_type == "none":
+        return None
+    color = getattr(fill, "fgColor", None) or getattr(fill, "start_color", None)
+    if color is None:
+        return None
+
+    ctype = getattr(color, "type", None)
+    if ctype == "rgb":
+        return _parse_hex_rgb(str(getattr(color, "rgb", "") or ""))
+    if ctype == "indexed":
+        idx = getattr(color, "indexed", None)
+        if isinstance(idx, int) and 0 <= idx < 64 and idx < len(COLOR_INDEX):
+            return _parse_hex_rgb(COLOR_INDEX[idx])
+        return None
+    if ctype == "theme":
+        t_idx = getattr(color, "theme", None)
+        tint = float(getattr(color, "tint", 0.0) or 0.0)
+        if isinstance(t_idx, int) and 0 <= t_idx < len(theme_colors):
+            base = _parse_hex_rgb(theme_colors[t_idx])
+            if base is not None:
+                return _apply_tint(base, tint)
+    return None
+
+
+def _is_yellow_rgb(rgb: Optional[Tuple[int, int, int]]) -> bool:
+    if rgb is None:
+        return False
+    h, s, v = colorsys.rgb_to_hsv(rgb[0] / 255.0, rgb[1] / 255.0, rgb[2] / 255.0)
+    h_deg = h * 360.0
+    return 38.0 <= h_deg <= 72.0 and s >= 0.18 and v >= 0.70
+
+
+def _build_yellow_grid(ws: Any, theme_colors: List[str]) -> List[List[bool]]:
+    max_row = ws.max_row or 0
+    max_col = ws.max_column or 0
+    if max_row == 0 or max_col == 0:
+        return []
+
+    y_grid: List[List[bool]] = [
+        [_is_yellow_rgb(_get_cell_fill_rgb(ws.cell(r, c), theme_colors)) for c in range(1, max_col + 1)]
+        for r in range(1, max_row + 1)
+    ]
+
+    for m_range in ws.merged_cells.ranges:
+        top_yellow = y_grid[m_range.min_row - 1][m_range.min_col - 1]
+        if not top_yellow:
+            continue
+        for r_idx in range(m_range.min_row - 1, min(m_range.max_row, max_row)):
+            for c_idx in range(m_range.min_col - 1, min(m_range.max_col, max_col)):
+                y_grid[r_idx][c_idx] = True
+
+    return y_grid
+
+
+def _is_yellow_table_row(yellow_row: List[bool], checked_cols: List[int]) -> bool:
+    valid_cols: List[int] = []
+    seen = set()
+    for c in checked_cols:
+        if c is not None and 0 <= c < len(yellow_row) and c not in seen:
+            seen.add(c)
+            valid_cols.append(c)
+    if not valid_cols:
+        return False
+    hits = sum(1 for c in valid_cols if yellow_row[c])
+    return hits >= 2 if len(valid_cols) >= 2 else hits == 1
 
 
 def _build_merged_grid(ws: Any, flatten_newlines: bool) -> List[List[str]]:
@@ -553,7 +727,9 @@ def _is_header_row(
     return (no_col is not None and len(matched_cols) >= 2) or len(matched_cols) >= 3
 
 
-def _parse_single_file(file_path: Path, cfg: Dict[str, Any]) -> Tuple[List[Dict[str, str]], List[str]]:
+def _parse_single_file(
+    file_path: Path, cfg: Dict[str, Any]
+) -> Tuple[List[Dict[str, str]], List[str], int]:
     filename = file_path.name
     fields: List[Dict[str, Any]] = cfg.get("fields", [])
     enabled_fields = [f for f in fields if f.get("enabled", True)]
@@ -566,9 +742,20 @@ def _parse_single_file(file_path: Path, cfg: Dict[str, Any]) -> Tuple[List[Dict[
     stop_kws = cfg.get("stop_keywords") or ["大写"]
     flatten_nl = bool(cfg.get("flatten_newlines", True))
     all_sheets = bool(cfg.get("all_sheets", False))
+    ignore_yellow = bool(cfg.get("ignore_yellow_rows", True))
+
+    enabled_labels = {f["label"] for f in enabled_fields}
+    dedup_label = str(cfg.get("dedup_field_label") or "").strip()
+    if dedup_label and dedup_label in enabled_labels:
+        key_label = dedup_label
+    elif table_fields:
+        key_label = table_fields[0]["label"]
+    else:
+        key_label = ""
 
     wb = openpyxl.load_workbook(str(file_path), data_only=True, read_only=False)
     try:
+        theme_colors = _resolve_theme_colors(wb) if ignore_yellow else []
         visible_sheets = [
             s for s in wb.worksheets if getattr(s, "sheet_state", "visible") == "visible"
         ]
@@ -589,12 +776,14 @@ def _parse_single_file(file_path: Path, cfg: Dict[str, Any]) -> Tuple[List[Dict[
         all_rows: List[Dict[str, str]] = []
         headers_found_anywhere = False
         sheets_used: List[str] = []
+        yellow_skipped = 0
 
         for ws in sheets:
             grid = _build_merged_grid(ws, flatten_newlines=flatten_nl)
             if not grid:
                 continue
 
+            yellow_grid = _build_yellow_grid(ws, theme_colors) if ignore_yellow else []
             raw_grid = [
                 [ws.cell(r, c).value for c in range(1, (ws.max_column or 0) + 1)]
                 for r in range(1, (ws.max_row or 0) + 1)
@@ -608,6 +797,9 @@ def _parse_single_file(file_path: Path, cfg: Dict[str, Any]) -> Tuple[List[Dict[
             fname_cache: Dict[str, str] = {
                 f["id"]: _extract_filename_value(f, filename) for f in fname_fields
             }
+            sheet_tables: List[Dict[str, Any]] = []
+            current_table: Optional[Dict[str, Any]] = None
+            pre_lines: List[str] = []
 
             for r_idx, row_texts in enumerate(grid):
                 full_row_text = " ".join(c for c in row_texts if c)
@@ -641,36 +833,97 @@ def _parse_single_file(file_path: Path, cfg: Dict[str, Any]) -> Tuple[List[Dict[
                         )
                         for f in doc_fields
                     }
+                    current_table = {
+                        "pre_text": " ".join(pre_lines).lower(),
+                        "rows": [],
+                        "all_keys": set(),
+                        "yellow_skipped": 0,
+                    }
+                    sheet_tables.append(current_table)
+                    pre_lines = []
                     continue
 
-                if in_table:
-                    if any(sk.lower() in full_row_lower for sk in stop_kws if sk):
-                        in_table = False
-                        continue
+                if not in_table:
+                    if full_row_text:
+                        pre_lines.append(full_row_text)
+                    continue
 
-                    no_raw = raw_grid[r_idx][no_col] if no_col is not None and no_col < len(raw_grid[r_idx]) else None
-                    no_text = row_texts[no_col] if no_col is not None and no_col < len(row_texts) else ""
-                    if _is_row_number(no_raw) or _is_row_number(no_text):
-                        item: Dict[str, str] = {}
-                        for f in enabled_fields:
-                            fid = f["id"]
-                            label = f["label"]
-                            stype = f["source_type"]
-                            if stype == "table_col":
-                                c_idx = col_map.get(fid)
-                                val = row_texts[c_idx] if c_idx is not None and c_idx < len(row_texts) else ""
-                                item[label] = val if val else f.get("default_value", "")
-                            elif stype == "doc_field":
-                                item[label] = doc_cache.get(fid, f.get("default_value", ""))
-                            else:
-                                item[label] = fname_cache.get(fid, f.get("default_value", ""))
-                        all_rows.append(item)
+                if any(sk.lower() in full_row_lower for sk in stop_kws if sk):
+                    in_table = False
+                    continue
+
+                if current_table is None:
+                    continue
+
+                no_raw = raw_grid[r_idx][no_col] if no_col is not None and no_col < len(raw_grid[r_idx]) else None
+                no_text = row_texts[no_col] if no_col is not None and no_col < len(row_texts) else ""
+                if _is_row_number(no_raw) or _is_row_number(no_text):
+                    item: Dict[str, str] = {}
+                    for f in enabled_fields:
+                        fid = f["id"]
+                        label = f["label"]
+                        stype = f["source_type"]
+                        if stype == "table_col":
+                            c_idx = col_map.get(fid)
+                            val = row_texts[c_idx] if c_idx is not None and c_idx < len(row_texts) else ""
+                            item[label] = val if val else f.get("default_value", "")
+                        elif stype == "doc_field":
+                            item[label] = doc_cache.get(fid, f.get("default_value", ""))
+                        else:
+                            item[label] = fname_cache.get(fid, f.get("default_value", ""))
+
+                    k_val = (item.get(key_label) or "").strip() if key_label else ""
+                    if k_val:
+                        current_table["all_keys"].add(k_val)
+
+                    if ignore_yellow and r_idx < len(yellow_grid):
+                        checked_cols = ([no_col] if no_col is not None else []) + list(col_map.values())
+                        if _is_yellow_table_row(yellow_grid[r_idx], checked_cols):
+                            current_table["yellow_skipped"] += 1
+                            continue
+
+                    current_table["rows"].append(item)
+
+            if len(sheet_tables) >= 2:
+                is_addendum = any(
+                    any(marker in tbl["pre_text"] for marker in _ADDENDUM_MARKERS)
+                    for tbl in sheet_tables
+                )
+                if is_addendum:
+                    selected_tables = [sheet_tables[-1]]
+                else:
+                    superseded_keys: set[str] = set()
+                    kept_rev: List[Dict[str, Any]] = []
+                    for tbl in reversed(sheet_tables):
+                        filtered_rows = (
+                            [
+                                row
+                                for row in tbl["rows"]
+                                if (row.get(key_label) or "").strip() not in superseded_keys
+                            ]
+                            if key_label and superseded_keys
+                            else list(tbl["rows"])
+                        )
+                        kept_rev.append(
+                            {
+                                "rows": filtered_rows,
+                                "yellow_skipped": tbl["yellow_skipped"],
+                            }
+                        )
+                        superseded_keys.update(tbl["all_keys"])
+                    selected_tables = list(reversed(kept_rev))
+            else:
+                selected_tables = sheet_tables
+
+            for tbl in selected_tables:
+                all_rows.extend(tbl["rows"])
+                yellow_skipped += int(tbl["yellow_skipped"])
 
         if not headers_found_anywhere:
             kw_disp = " / ".join(header_detect)
             raise ValueError(f"Header tabel ({kw_disp}) tidak ditemukan.")
 
-        return all_rows, sheets_used
+        return all_rows, sheets_used, yellow_skipped
     finally:
         wb.close()
 
@@ -827,6 +1080,7 @@ def _run_extraction(
                 "raw_items": 0,
                 "final_items": 0,
                 "duplicates_removed": 0,
+                "yellow_skipped": 0,
             },
             "output_path": None,
         }
@@ -836,6 +1090,7 @@ def _run_extraction(
     success_count = 0
     warning_count = 0
     error_count = 0
+    total_yellow_skipped = 0
 
     for idx, fpath in enumerate(files, start=1):
         if progress:
@@ -843,10 +1098,16 @@ def _run_extraction(
         ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         rel_name = str(fpath.relative_to(src)) if cfg.get("scan_subfolders") else fpath.name
         try:
-            items, _ = _parse_single_file(fpath, cfg)
+            items, _, file_yellow = _parse_single_file(fpath, cfg)
+            total_yellow_skipped += file_yellow
+            skip_note = f" ({file_yellow} baris kuning diabaikan)" if file_yellow > 0 else ""
             if len(items) == 0:
                 warning_count += 1
-                msg = "Header ditemukan, tetapi tidak ada baris item yang terbaca."
+                msg = (
+                    f"Header ditemukan, seluruh baris item kuning diabaikan ({file_yellow} baris)."
+                    if file_yellow > 0
+                    else "Header ditemukan, tetapi tidak ada baris item yang terbaca."
+                )
                 file_logs.append(
                     {
                         "time": ts,
@@ -857,7 +1118,7 @@ def _run_extraction(
                     }
                 )
                 if log:
-                    log(f"[WARNING] {rel_name} -> 0 item")
+                    log(f"[WARNING] {rel_name} -> 0 item{skip_note}")
             else:
                 success_count += 1
                 all_rows.extend(items)
@@ -867,11 +1128,11 @@ def _run_extraction(
                         "file": rel_name,
                         "status": "SUKSES",
                         "item_count": len(items),
-                        "error_message": "-",
+                        "error_message": f"{file_yellow} baris kuning diabaikan" if file_yellow > 0 else "-",
                     }
                 )
                 if log:
-                    log(f"[OK] {rel_name} -> {len(items)} item")
+                    log(f"[OK] {rel_name} -> {len(items)} item{skip_note}")
         except Exception as exc:
             error_count += 1
             err_text = f"{type(exc).__name__}: {exc}"
@@ -890,8 +1151,11 @@ def _run_extraction(
     raw_count = len(all_rows)
     final_rows, removed = _dedup_rows(all_rows, cfg)
     if log:
+        yellow_summary = (
+            f", {total_yellow_skipped} baris kuning diabaikan" if total_yellow_skipped > 0 else ""
+        )
         log(
-            f"Ringkasan: {total_files} file ({success_count} sukses, {warning_count} warning, {error_count} error), {len(final_rows)} baris akhir (-{removed} duplikat)."
+            f"Ringkasan: {total_files} file ({success_count} sukses, {warning_count} warning, {error_count} error), {len(final_rows)} baris akhir (-{removed} duplikat{yellow_summary})."
         )
 
     return {
@@ -906,6 +1170,7 @@ def _run_extraction(
             "raw_items": raw_count,
             "final_items": len(final_rows),
             "duplicates_removed": removed,
+            "yellow_skipped": total_yellow_skipped,
         },
         "output_path": None,
         "_config": cfg,

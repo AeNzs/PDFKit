@@ -6,10 +6,14 @@ import base64
 import hashlib
 import json
 import os
+import posixpath
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
+import zipfile
 from collections import OrderedDict
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -284,6 +288,183 @@ def _normalize_pdf_paper_size(
         doc.close()
 
 
+_DISPIMG_RE = re.compile(
+    r'(?:_xlfn\.)?dispimg\(\s*"([^"]+)"(?:\s*,\s*(\d+))?\s*\)',
+    re.IGNORECASE,
+)
+
+
+def _xml_local(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def _resolve_zip_target(base_dir: str, target: str) -> str:
+    cleaned = str(target or "").replace("\\", "/").strip()
+    if cleaned.startswith("/"):
+        return posixpath.normpath(cleaned.lstrip("/"))
+    joined = posixpath.normpath(posixpath.join(base_dir, cleaned))
+    return joined.lstrip("./")
+
+
+def _parse_rels_map(raw_bytes: bytes, base_dir: str) -> Dict[str, str]:
+    rels: Dict[str, str] = {}
+    root = ET.fromstring(raw_bytes)
+    for rel in root.iter():
+        if _xml_local(rel.tag) != "Relationship":
+            continue
+        rid = rel.attrib.get("Id", "").strip()
+        target = rel.attrib.get("Target", "").strip()
+        if rid and target:
+            rels[rid] = _resolve_zip_target(base_dir, target)
+    return rels
+
+
+def _extract_wps_dispimg_overlays(
+    xlsx_path: str, out_dir: str, prefix: str = "d"
+) -> List[Dict[str, Any]]:
+    """Read-only ZIP scan extracting WPS DISPIMG cell images and their target cell/merged ranges."""
+    if not str(xlsx_path or "").lower().endswith((".xlsx", ".xlsm")):
+        return []
+    try:
+        with zipfile.ZipFile(xlsx_path, "r") as zf:
+            name_map = {n.lower(): n for n in zf.namelist()}
+            cellimages_key = name_map.get("xl/cellimages.xml")
+            if not cellimages_key:
+                return []
+
+            rels_key = name_map.get("xl/_rels/cellimages.xml.rels")
+            img_rels = _parse_rels_map(zf.read(rels_key), "xl") if rels_key else {}
+
+            id_to_zip: Dict[str, str] = {}
+            ci_root = ET.fromstring(zf.read(cellimages_key))
+            ci_nodes = [el for el in ci_root.iter() if _xml_local(el.tag) == "cellImage"]
+            if not ci_nodes:
+                ci_nodes = [el for el in ci_root.iter() if _xml_local(el.tag) == "pic"]
+
+            for node in ci_nodes:
+                img_id = ""
+                rid = ""
+                for child in node.iter():
+                    lname = _xml_local(child.tag)
+                    if lname == "cNvPr" and not img_id:
+                        img_id = child.attrib.get("name", "").strip()
+                    elif lname == "blip" and not rid:
+                        for ak, av in child.attrib.items():
+                            if _xml_local(ak) == "embed":
+                                rid = av.strip()
+                                break
+                if img_id and rid and rid in img_rels:
+                    target_key = name_map.get(img_rels[rid].lower())
+                    if target_key:
+                        id_to_zip[img_id.upper()] = target_key
+
+            if not id_to_zip:
+                return []
+
+            wb_key = name_map.get("xl/workbook.xml")
+            wb_rels_key = name_map.get("xl/_rels/workbook.xml.rels")
+            if not wb_key or not wb_rels_key:
+                return []
+
+            wb_rels = _parse_rels_map(zf.read(wb_rels_key), "xl")
+            wb_root = ET.fromstring(zf.read(wb_key))
+            sheet_entries: List[Tuple[str, str]] = []
+            for sh in wb_root.iter():
+                if _xml_local(sh.tag) != "sheet":
+                    continue
+                sh_name = sh.attrib.get("name", "").strip()
+                sh_rid = ""
+                for ak, av in sh.attrib.items():
+                    if _xml_local(ak) == "id":
+                        sh_rid = av.strip()
+                        break
+                if sh_name and sh_rid and sh_rid in wb_rels:
+                    ws_key = name_map.get(wb_rels[sh_rid].lower())
+                    if ws_key:
+                        sheet_entries.append((sh_name, ws_key))
+
+            if not sheet_entries:
+                return []
+
+            extracted_cache: Dict[str, Tuple[str, int, int]] = {}
+            overlays: List[Dict[str, Any]] = []
+            img_counter = 0
+
+            for sh_name, ws_key in sheet_entries:
+                ws_root = ET.fromstring(zf.read(ws_key))
+                merge_map: Dict[str, str] = {}
+                for mc in ws_root.iter():
+                    if _xml_local(mc.tag) != "mergeCell":
+                        continue
+                    ref = mc.attrib.get("ref", "").strip().upper()
+                    if ":" in ref:
+                        top_left = ref.split(":", 1)[0].strip()
+                        if top_left:
+                            merge_map[top_left] = ref
+
+                for cell_el in ws_root.iter():
+                    if _xml_local(cell_el.tag) != "c":
+                        continue
+                    cell_ref = cell_el.attrib.get("r", "").strip().upper()
+                    if not cell_ref:
+                        continue
+                    cell_type = cell_el.attrib.get("t", "").strip().lower()
+                    f_text = ""
+                    v_text = ""
+                    for sub in cell_el:
+                        slname = _xml_local(sub.tag)
+                        if slname == "f" and sub.text:
+                            f_text = sub.text
+                        elif slname == "v" and sub.text:
+                            v_text = sub.text
+
+                    candidate_txt = f_text
+                    if not candidate_txt and (
+                        cell_type == "str" or v_text.lstrip().startswith("=")
+                    ):
+                        candidate_txt = v_text
+                    if not candidate_txt:
+                        continue
+
+                    m = _DISPIMG_RE.search(candidate_txt)
+                    if not m:
+                        continue
+                    disp_id = m.group(1).strip().upper()
+                    zip_entry = id_to_zip.get(disp_id)
+                    if not zip_entry:
+                        continue
+
+                    if zip_entry not in extracted_cache:
+                        img_counter += 1
+                        ext = os.path.splitext(zip_entry)[1].lower() or ".png"
+                        disk_path = os.path.join(out_dir, f"{prefix}_{img_counter}{ext}")
+                        with open(disk_path, "wb") as out_f:
+                            out_f.write(zf.read(zip_entry))
+                        img_w, img_h = 0, 0
+                        try:
+                            pix = pymupdf.Pixmap(disk_path)
+                            img_w, img_h = int(pix.width), int(pix.height)
+                        except Exception:
+                            img_w, img_h = 0, 0
+                        extracted_cache[zip_entry] = (disk_path, img_w, img_h)
+
+                    disk_path, img_w, img_h = extracted_cache[zip_entry]
+                    overlays.append(
+                        {
+                            "sheet": sh_name,
+                            "cell": cell_ref,
+                            "range": merge_map.get(cell_ref, cell_ref),
+                            "file": disk_path,
+                            "img_w": img_w,
+                            "img_h": img_h,
+                        }
+                    )
+
+            return overlays
+    except Exception:
+        return []
+
+
 _PS_COM_EXPORT = r'''param([Parameter(Mandatory=$true)][string]$JobPath)
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -384,6 +565,40 @@ try {
 
             try { $app.PrintCommunication = $true } catch {}
 
+            if ($engineLabel -eq "Excel.Application" -and $task.dispimg_overlays) {
+                foreach ($ov in $task.dispimg_overlays) {
+                    try {
+                        $ovWs = $wb.Worksheets.Item([string]$ov.sheet)
+                        $ovCell = $ovWs.Range([string]$ov.cell)
+                        try { $ovCell.Value2 = "" } catch {}
+                        $ovRng = $ovWs.Range([string]$ov.range)
+                        $left = [double]$ovRng.Left
+                        $top = [double]$ovRng.Top
+                        $w = [double]$ovRng.Width
+                        $h = [double]$ovRng.Height
+                        if ($w -gt 1.0 -and $h -gt 1.0 -and (Test-Path -LiteralPath ([string]$ov.file))) {
+                            $pad = [Math]::Min(3.0, [Math]::Min($w * 0.05, $h * 0.05))
+                            $availW = [Math]::Max(1.0, $w - (2.0 * $pad))
+                            $availH = [Math]::Max(1.0, $h - (2.0 * $pad))
+                            $natW = [double]$ov.img_w
+                            $natH = [double]$ov.img_h
+                            if ($natW -gt 0 -and $natH -gt 0) {
+                                $scale = [Math]::Min($availW / $natW, $availH / $natH)
+                                $drawW = $natW * $scale
+                                $drawH = $natH * $scale
+                            } else {
+                                $drawW = $availW
+                                $drawH = $availH
+                            }
+                            $drawLeft = $left + (($w - $drawW) / 2.0)
+                            $drawTop = $top + (($h - $drawH) / 2.0)
+                            $pic = $ovWs.Shapes.AddPicture([string]$ov.file, 0, -1, $drawLeft, $drawTop, $drawW, $drawH)
+                            try { $pic.Placement = 1 } catch {}
+                        }
+                    } catch {}
+                }
+            }
+
             if ($sheetMode -eq "all") {
                 $wb.ExportAsFixedFormat(0, [string]$task.raw_out)
             } elseif ($targets.Count -eq 1) {
@@ -413,7 +628,7 @@ try {
 
 
 def _export_batch_via_com(
-    tasks: List[Dict[str, str]],
+    tasks: List[Dict[str, Any]],
     options: Dict[str, Any],
     paper_spec: Dict[str, Any],
     temp_dir: str,
@@ -535,6 +750,8 @@ def _export_single_via_openpyxl_fallback(
                             page.draw_rect(rect, color=(0.82, 0.86, 0.90), width=0.5)
                         if val is not None and str(val) != "":
                             txt = str(val)[:48]
+                            if _DISPIMG_RE.search(txt):
+                                continue
                             page.insert_textbox(
                                 pymupdf.Rect(rect.x0 + 3, rect.y0 + 3, rect.x1 - 3, rect.y1 - 2),
                                 txt,
@@ -609,13 +826,15 @@ def _render_single_to_pdf(
     total = len(files)
 
     with tempfile.TemporaryDirectory(prefix="pdfkit_xl2pdf_") as tmp:
-        tasks: List[Dict[str, str]] = []
+        tasks: List[Dict[str, Any]] = []
         for idx, src in enumerate(files):
+            overlays = _extract_wps_dispimg_overlays(src, tmp, prefix=f"disp_{idx}")
             tasks.append(
                 {
                     "source": src,
                     "raw_out": os.path.join(tmp, f"raw_{idx}.pdf"),
                     "parts_prefix": os.path.join(tmp, f"parts_{idx}"),
+                    "dispimg_overlays": overlays,
                 }
             )
 
@@ -727,6 +946,7 @@ def render_excel_preview(
             "mtime": stat.st_mtime_ns,
             "paper": paper_spec,
             "options": options,
+            "render_ver": 2,
         },
         sort_keys=True,
     )
@@ -754,7 +974,7 @@ def render_excel_preview(
     else:
         _PREVIEW_CACHE.move_to_end(cache_key)
 
-    safe_zoom = max(0.5, min(2.5, float(zoom or 1.15)))
+    safe_zoom = max(0.5, min(3.0, float(zoom or 2.0)))
     doc = pymupdf.open(cached_pdf)
     try:
         page_count = len(doc)

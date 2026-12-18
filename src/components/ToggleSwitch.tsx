@@ -24,9 +24,9 @@ export function ToggleSwitch({
         aria-label={ariaLabel || label || "Toggle"}
         disabled={disabled}
         onClick={() => !disabled && onChange(!checked)}
-        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-all duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#85D1DB] ${
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-all duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary ${
           checked
-            ? "bg-[#85D1DB] border-[#66BDC9] dark:shadow-[0_0_12px_rgba(133,209,219,0.28)]"
+            ? "bg-brand-primary border-[#66BDC9] dark:shadow-[0_0_12px_rgba(133,209,219,0.28)]"
             : "bg-[#E2E8F0] border-[#CBD5E1] dark:bg-[#1B292F] dark:border-[#2C3F47]"
         }`}
       >

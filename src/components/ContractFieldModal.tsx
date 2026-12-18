@@ -94,13 +94,13 @@ export function ContractFieldModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/40 dark:bg-black/60 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/40 dark:bg-black/60 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
     >
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-lg rounded-2xl border border-[#85D1DB]/45 dark:border-[#1E2D33] bg-white/95 dark:bg-[#111A1E]/95 backdrop-blur-xl shadow-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto"
+        className="w-full max-w-lg rounded-2xl border border-brand-primary/45 dark:border-[#1E2D33] bg-white dark:bg-[#111A1E] shadow-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto"
       >
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#F1F8FA]">
@@ -126,7 +126,7 @@ export function ContractFieldModal({
               required
               value={label}
               onChange={(e) => setLabel(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] text-[#0F172A] dark:text-[#F1F8FA] focus:outline-none focus:ring-2 focus:ring-[#85D1DB]"
+              className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] text-[#0F172A] dark:text-[#F1F8FA] focus:outline-none focus:ring-2 focus:ring-brand-primary"
             />
           </label>
 
@@ -137,7 +137,7 @@ export function ContractFieldModal({
             <select
               value={sourceType}
               onChange={(e) => setSourceType(e.target.value as ContractFieldSourceType)}
-              className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] text-[#0F172A] dark:text-[#F1F8FA] focus:outline-none focus:ring-2 focus:ring-[#85D1DB]"
+              className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] text-[#0F172A] dark:text-[#F1F8FA] focus:outline-none focus:ring-2 focus:ring-brand-primary"
             >
               <option value="table_col">{t.ceSourceTable}</option>
               <option value="doc_field">{t.ceSourceDoc}</option>
@@ -156,7 +156,7 @@ export function ContractFieldModal({
                 value={keywordsText}
                 placeholder={t.ceModalKeywordsHint}
                 onChange={(e) => setKeywordsText(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] text-[#0F172A] dark:text-[#F1F8FA] focus:outline-none focus:ring-2 focus:ring-[#85D1DB]"
+                className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] text-[#0F172A] dark:text-[#F1F8FA] focus:outline-none focus:ring-2 focus:ring-brand-primary"
               />
             </label>
           )}
@@ -171,7 +171,7 @@ export function ContractFieldModal({
                 value={pattern}
                 placeholder="(?:^|_)([A-Za-z0-9]+)-"
                 onChange={(e) => setPattern(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] font-mono text-[#0F172A] dark:text-[#F1F8FA] focus:outline-none focus:ring-2 focus:ring-[#85D1DB]"
+                className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] font-mono text-[#0F172A] dark:text-[#F1F8FA] focus:outline-none focus:ring-2 focus:ring-brand-primary"
               />
             </label>
           )}
@@ -184,7 +184,7 @@ export function ContractFieldModal({
               type="text"
               value={defaultVal}
               onChange={(e) => setDefaultVal(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] text-[#0F172A] dark:text-[#F1F8FA] focus:outline-none focus:ring-2 focus:ring-[#85D1DB]"
+              className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] text-[#0F172A] dark:text-[#F1F8FA] focus:outline-none focus:ring-2 focus:ring-brand-primary"
             />
           </label>
 
@@ -210,7 +210,7 @@ export function ContractFieldModal({
           <button
             type="submit"
             disabled={!label.trim()}
-            className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#85D1DB] hover:bg-[#6EC3CE] text-[#0F172A] disabled:opacity-50 transition-all duration-200"
+            className="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-primary hover:bg-brand-primary-hover text-[#0F172A] disabled:opacity-50 transition-all duration-200"
           >
             {t.ceModalSave}
           </button>

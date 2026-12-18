@@ -251,7 +251,6 @@ export function PdfSignView({ t }: PdfSignViewProps) {
 
   return (
     <div className="space-y-4">
-      {/* Header */}
       <div>
         <h1 className="text-xl font-bold tracking-tight text-[#0F172A] dark:text-[#F1F8FA]">
           {t.pdfTitle}
@@ -259,7 +258,6 @@ export function PdfSignView({ t }: PdfSignViewProps) {
         <p className="text-xs text-[#475569] dark:text-[#94B4BC] mt-1">{t.pdfDesc}</p>
       </div>
 
-      {/* Primary Form Card (fits cleanly above the fold) */}
       <section className="rounded-2xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-white dark:bg-[#111A1E] p-4 shadow-xs space-y-3.5">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           <DropZoneInput
@@ -318,7 +316,6 @@ export function PdfSignView({ t }: PdfSignViewProps) {
           emptyText={t.pdfMappingEmpty}
         />
 
-        {/* Sign-only toggle + Primary action bar */}
         <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#1E2D33] flex flex-wrap items-center justify-between gap-3">
           <ToggleSwitch
             checked={signOnly}
@@ -332,7 +329,7 @@ export function PdfSignView({ t }: PdfSignViewProps) {
               type="button"
               disabled={running}
               onClick={handleOpenPreview}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#B3EBF2]/70 dark:bg-[#173138] text-[#0F172A] dark:text-[#85D1DB] hover:bg-[#B3EBF2] dark:hover:bg-[#1E404A] transition-all duration-200 ease-out"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-soft/70 dark:bg-[#173138] text-[#0F172A] dark:text-brand-primary hover:bg-brand-soft dark:hover:bg-[#1E404A] transition-all duration-200 ease-out"
             >
               <Eye className="w-3.5 h-3.5" />
               <span>{t.btnPreviewSign}</span>
@@ -342,7 +339,7 @@ export function PdfSignView({ t }: PdfSignViewProps) {
               type="button"
               disabled={!outputDir.trim()}
               onClick={() => backendCall("fs.open_path", { path: outputDir }).catch(() => {})}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] bg-white dark:bg-[#111A1E] text-[#0F172A] dark:text-[#F1F8FA] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30] disabled:opacity-40 transition-all duration-200 ease-out"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] bg-white dark:bg-[#111A1E] text-[#0F172A] dark:text-[#F1F8FA] hover:bg-brand-tint/40 dark:hover:bg-[#192A30] disabled:opacity-40 transition-all duration-200 ease-out"
             >
               <FolderOpen className="w-3.5 h-3.5" />
               <span>{t.btnOpenFolder}</span>
@@ -352,7 +349,7 @@ export function PdfSignView({ t }: PdfSignViewProps) {
               type="button"
               disabled={running}
               onClick={handleRun}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#85D1DB] text-[#0F172A] hover:brightness-95 disabled:opacity-50 transition-all duration-200 ease-out dark:shadow-[0_0_16px_rgba(133,209,219,0.22)]"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-brand-primary text-[#0F172A] hover:brightness-95 disabled:opacity-50 transition-all duration-200 ease-out dark:shadow-[0_0_16px_rgba(133,209,219,0.22)]"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
               <span>{signOnly ? t.btnRunSignOnly : t.btnRunSplitSign}</span>
@@ -361,7 +358,6 @@ export function PdfSignView({ t }: PdfSignViewProps) {
         </div>
       </section>
 
-      {/* Accordion 1 (Collapsed by default): Signature Rules & Built-in Library */}
       <AccordionCard
         title={t.rulesAccordionTitle}
         icon={<ListChecks className="w-4 h-4" />}
@@ -403,7 +399,7 @@ export function PdfSignView({ t }: PdfSignViewProps) {
                   },
                 });
               }}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[#B3EBF2]/65 dark:bg-[#173037] text-[#0F172A] dark:text-[#85D1DB] hover:bg-[#B3EBF2]"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-brand-soft/65 dark:bg-[#173037] text-[#0F172A] dark:text-brand-primary hover:bg-brand-soft"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{t.btnAddRule}</span>
@@ -412,7 +408,7 @@ export function PdfSignView({ t }: PdfSignViewProps) {
               type="button"
               onClick={handleSaveRules}
               title={t.btnSaveRules}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30]"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-brand-tint/40 dark:hover:bg-[#192A30]"
             >
               <Save className="w-3.5 h-3.5" />
               <span className="hidden xl:inline">{t.btnSaveRules}</span>
@@ -421,7 +417,7 @@ export function PdfSignView({ t }: PdfSignViewProps) {
               type="button"
               onClick={handleLoadRules}
               title={t.btnLoadRules}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30]"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-brand-tint/40 dark:hover:bg-[#192A30]"
             >
               <Upload className="w-3.5 h-3.5" />
               <span className="hidden xl:inline">{t.btnLoadRules}</span>
@@ -430,7 +426,7 @@ export function PdfSignView({ t }: PdfSignViewProps) {
               type="button"
               onClick={handleResetRules}
               title={t.btnResetRules}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30]"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-brand-tint/40 dark:hover:bg-[#192A30]"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span className="hidden xl:inline">{t.btnResetRules}</span>
@@ -439,7 +435,6 @@ export function PdfSignView({ t }: PdfSignViewProps) {
         }
       >
         <div className="space-y-3">
-          {/* Sub-tab switch */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex p-1 rounded-xl bg-[#F1F5F9] dark:bg-[#162227] border border-[#E2E8F0] dark:border-[#1E2D33]">
               <button
@@ -447,7 +442,7 @@ export function PdfSignView({ t }: PdfSignViewProps) {
                 onClick={() => setRulesTab("rules")}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 ${
                   rulesTab === "rules"
-                    ? "bg-[#B3EBF2] text-[#0F172A] dark:bg-[#1C3840] dark:text-[#85D1DB]"
+                    ? "bg-brand-soft text-[#0F172A] dark:bg-[#1C3840] dark:text-brand-primary"
                     : "text-[#475569] dark:text-[#94B4BC]"
                 }`}
               >
@@ -458,7 +453,7 @@ export function PdfSignView({ t }: PdfSignViewProps) {
                 onClick={() => setRulesTab("library")}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 ${
                   rulesTab === "library"
-                    ? "bg-[#B3EBF2] text-[#0F172A] dark:bg-[#1C3840] dark:text-[#85D1DB]"
+                    ? "bg-brand-soft text-[#0F172A] dark:bg-[#1C3840] dark:text-brand-primary"
                     : "text-[#475569] dark:text-[#94B4BC]"
                 }`}
               >
@@ -495,7 +490,7 @@ export function PdfSignView({ t }: PdfSignViewProps) {
                       return (
                         <tr
                           key={idx}
-                          className="hover:bg-[#C9FDF2]/30 dark:hover:bg-[#16252B] transition-colors"
+                          className="hover:bg-brand-tint/30 dark:hover:bg-[#16252B] transition-colors"
                         >
                           <td className="py-2 px-2.5">
                             <ToggleSwitch
@@ -543,7 +538,7 @@ export function PdfSignView({ t }: PdfSignViewProps) {
                             <button
                               type="button"
                               onClick={() => setEditingRule({ idx, rule: { ...rule } })}
-                              className="p-1.5 rounded-lg hover:bg-[#B3EBF2]/60 dark:hover:bg-[#1D343C] mr-1"
+                              className="p-1.5 rounded-lg hover:bg-brand-soft/60 dark:hover:bg-[#1D343C] mr-1"
                               title="Edit"
                             >
                               <Pencil className="w-3.5 h-3.5" />
@@ -573,7 +568,7 @@ export function PdfSignView({ t }: PdfSignViewProps) {
               <button
                 type="button"
                 onClick={() => void handleUploadSignatures()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#85D1DB] text-[#0F172A] hover:brightness-95"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-brand-primary text-[#0F172A] hover:brightness-95"
               >
                 <ImagePlus className="w-3.5 h-3.5" />
                 <span>{t.sigBtnUpload}</span>
@@ -618,7 +613,6 @@ export function PdfSignView({ t }: PdfSignViewProps) {
         </div>
       </AccordionCard>
 
-      {/* Accordion 2 (Collapsed by default, auto-expands on Run): Process Log */}
       <AccordionCard
         title={t.logTitle}
         icon={<Terminal className="w-4 h-4" />}
@@ -637,7 +631,7 @@ export function PdfSignView({ t }: PdfSignViewProps) {
           <button
             type="button"
             onClick={() => setLogs([])}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30]"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-brand-tint/40 dark:hover:bg-[#192A30]"
           >
             <FilePenLine className="w-3.5 h-3.5" />
             <span>{t.btnClearLog}</span>
@@ -652,7 +646,7 @@ export function PdfSignView({ t }: PdfSignViewProps) {
                   ? "bg-[#B6F2D1] text-[#064E3B] border-[#86E3B4]"
                   : status.kind === "error"
                   ? "bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-200 border-rose-200 dark:border-rose-800"
-                  : "bg-[#C9FDF2]/45 dark:bg-[#162B31] text-[#0F172A] dark:text-[#85D1DB] border-[#85D1DB]/40"
+                  : "bg-brand-tint/45 dark:bg-[#162B31] text-[#0F172A] dark:text-brand-primary border-brand-primary/40"
               }`}
             >
               {status.text}
@@ -662,7 +656,7 @@ export function PdfSignView({ t }: PdfSignViewProps) {
           {running && (
             <div className="h-2 rounded-full bg-[#E2E8F0] dark:bg-[#1E2D33] overflow-hidden">
               <div
-                className="h-full bg-[#85D1DB] transition-all duration-200"
+                className="h-full bg-brand-primary transition-all duration-200"
                 style={{ width: `${progress}%` }}
               />
             </div>

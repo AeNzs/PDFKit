@@ -37,5 +37,15 @@ echo [2/3] Installing npm dependencies if missing...
 if not exist "node_modules" call npm install
 
 echo [3/3] Building Tauri desktop bundle and installer...
+if "%TAURI_SIGNING_PRIVATE_KEY%"=="" (
+    if exist "C:\Users\User\.tauri\waresuite.key" (
+        set "TAURI_SIGNING_PRIVATE_KEY=C:\Users\User\.tauri\waresuite.key"
+        set "TAURI_SIGNING_PRIVATE_KEY_PASSWORD="
+    )
+)
 call npm run tauri build
+if errorlevel 1 exit /b 1
+if exist "src-tauri\target\release\bundle\nsis\Waresuite_*_x64-setup.exe.sig" (
+    "%VENV_PY%" packaging\generate_latest_json.py
+)
 endlocal

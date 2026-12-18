@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronUp,
+  Cpu,
+  Download,
   Eye,
   FileSearch,
   FileSpreadsheet,
@@ -12,8 +14,10 @@ import {
   RotateCcw,
   Save,
   SlidersHorizontal,
+  Sparkles,
   Table2,
   Trash2,
+  Wand2,
 } from "lucide-react";
 import { AccordionCard } from "../components/AccordionCard";
 import { ContractFieldModal } from "../components/ContractFieldModal";
@@ -27,18 +31,23 @@ import {
   subscribeLogEvents,
   subscribeProgressEvents,
 } from "../lib/backend";
-import type { UiDictionary } from "../lib/i18n";
+import { fmt, type UiDictionary } from "../lib/i18n";
 import { usePersistedPath } from "../lib/recentPaths";
 import type {
+  AiSettings,
   ContractExtractResult,
   ContractExtractorConfig,
   ContractFieldRule,
   ContractFieldSourceType,
+  ContractFormatMode,
+  ContractFormatResult,
   ContractSampleInspectResult,
 } from "../types/app";
 
 interface ContractExtractorViewProps {
   t: UiDictionary;
+  aiSettings?: AiSettings;
+  onOpenAiModal?: () => void;
 }
 
 const FALLBACK_CONFIG: ContractExtractorConfig = {
@@ -62,6 +71,7 @@ const FALLBACK_CONFIG: ContractExtractorConfig = {
   scan_subfolders: false,
   all_sheets: false,
   flatten_newlines: true,
+  ignore_yellow_rows: true,
   exclude_prefixes: ["~$", "Hasil_Rekap_Kontrak", "Hasil_Ekstrak_Kontrak"],
   output_filename: "Hasil_Rekap_Kontrak.xlsx",
   fields: [
@@ -215,7 +225,11 @@ function parseCsvInput(raw: string): string[] {
     .filter(Boolean);
 }
 
-export function ContractExtractorView({ t }: ContractExtractorViewProps) {
+export function ContractExtractorView({
+  t,
+  aiSettings,
+  onOpenAiModal,
+}: ContractExtractorViewProps) {
   const [sourceDir, setSourceDir] = usePersistedPath("contract_source");
   const [outputPath, setOutputPath] = useState("");
   const [config, setConfig] = useState<ContractExtractorConfig>(FALLBACK_CONFIG);
@@ -229,7 +243,13 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
 
   const [sampleInfo, setSampleInfo] = useState<ContractSampleInspectResult | null>(null);
+  const [rawResult, setRawResult] = useState<ContractExtractResult | null>(null);
   const [result, setResult] = useState<ContractExtractResult | null>(null);
+  const [formatMode, setFormatMode] = useState<ContractFormatMode>("raw");
+  const [formatMenuOpen, setFormatMenuOpen] = useState(false);
+  const [formatting, setFormatting] = useState(false);
+  const formatDropdownRef = useRef<HTMLDivElement | null>(null);
+
   const [logs, setLogs] = useState<string[]>([]);
   const [progress, setProgress] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -237,6 +257,27 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
     kind: "idle",
     text: "",
   });
+
+  useEffect(() => {
+    if (!formatMenuOpen) return;
+    const onMouseDown = (ev: MouseEvent) => {
+      if (
+        formatDropdownRef.current &&
+        !formatDropdownRef.current.contains(ev.target as Node)
+      ) {
+        setFormatMenuOpen(false);
+      }
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") setFormatMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onMouseDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onMouseDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [formatMenuOpen]);
 
   // Load persisted config in Tauri mode
   useEffect(() => {
@@ -349,7 +390,9 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
         params.outputPath = outputPath.trim();
       }
       const res = await backendCall<ContractExtractResult>(rpc, params);
+      setRawResult(res);
       setResult(res);
+      setFormatMode("raw");
       setOutputTab("data");
       if (mode === "export" && res.output_path) {
         setNotice({ kind: "ok", text: `${t.ceExportDone} (${res.output_path})` });
@@ -358,6 +401,83 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
       setNotice({ kind: "err", text: String(err) });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleRunFormatting = async (mode: "ai" | "offline") => {
+    setFormatMenuOpen(false);
+    const base = rawResult || result;
+    if (!base || base.rows.length === 0) return;
+
+    if (mode === "ai" && !aiSettings?.has_api_key) {
+      setNotice({ kind: "err", text: t.ceAiKeyMissing });
+      onOpenAiModal?.();
+      return;
+    }
+
+    setFormatting(true);
+    setProgress(0);
+    setOutputOpen(true);
+    setNotice({ kind: "idle", text: "" });
+    try {
+      const formatted = await backendCall<ContractFormatResult>("contract.format_rows", {
+        rows: base.rows,
+        mode,
+        model: aiSettings?.model,
+      });
+      setResult({
+        ...base,
+        columns: formatted.columns,
+        rows: formatted.rows,
+        output_path: null,
+      });
+      setFormatMode(mode);
+      setOutputTab("data");
+      setProgress(100);
+      setNotice({
+        kind: "ok",
+        text:
+          mode === "ai"
+            ? fmt(t.ceFormatDoneAi, { model: formatted.model || aiSettings?.model || "" })
+            : t.ceFormatDoneOffline,
+      });
+    } catch (err) {
+      setNotice({ kind: "err", text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setFormatting(false);
+    }
+  };
+
+  const handleResetToRaw = () => {
+    setFormatMenuOpen(false);
+    if (!rawResult) return;
+    setResult(rawResult);
+    setFormatMode("raw");
+    setNotice({ kind: "idle", text: "" });
+  };
+
+  const handleSaveFormattedExcel = async () => {
+    if (!result || result.rows.length === 0) return;
+    const defaultName = formatMode === "raw" ? "Hasil_Rekap_Kontrak.xlsx" : "Hasil_Rekap_Bersih.xlsx";
+    const chosen = await saveFileDialog(t.ceSaveFormattedBtn, defaultName, ["xlsx"]);
+    if (!chosen && isTauriRuntime()) return;
+
+    setFormatting(true);
+    try {
+      const saved = await backendCall<{ output_path: string }>("contract.export_rows", {
+        sourceDir: sourceDir.trim(),
+        outputPath: chosen || undefined,
+        columns: result.columns,
+        rows: result.rows,
+        logs: result.logs,
+        formatted: formatMode !== "raw",
+      });
+      setResult({ ...result, output_path: saved.output_path });
+      setNotice({ kind: "ok", text: `${t.ceExportDone} (${saved.output_path})` });
+    } catch (err) {
+      setNotice({ kind: "err", text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setFormatting(false);
     }
   };
 
@@ -416,17 +536,15 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
 
   return (
     <div className="space-y-4">
-      {/* Main Header & Controls Card */}
       <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-white dark:bg-[#111A1E] p-5 space-y-4 shadow-sm">
         <div>
           <h1 className="text-base font-bold text-[#0F172A] dark:text-[#F1F8FA] flex items-center gap-2">
-            <FileSpreadsheet className="w-5 h-5 text-[#0F766E] dark:text-[#85D1DB]" />
+            <FileSpreadsheet className="w-5 h-5 text-brand-ink dark:text-brand-primary" />
             <span>{t.ceTitle}</span>
           </h1>
           <p className="text-xs text-[#475569] dark:text-[#94B4BC] mt-0.5">{t.ceDesc}</p>
         </div>
 
-        {/* Inputs Row */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           <DropZoneInput
             label={t.ceSourceDirLabel}
@@ -450,12 +568,12 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
                 value={outputPath}
                 onChange={(e) => setOutputPath(e.target.value)}
                 placeholder={t.ceOutputFilePh}
-                className="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] text-xs text-[#0F172A] dark:text-[#F1F8FA] focus:outline-none focus:ring-2 focus:ring-[#85D1DB]"
+                className="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] text-xs text-[#0F172A] dark:text-[#F1F8FA] focus:outline-none focus:ring-2 focus:ring-brand-primary"
               />
               <button
                 type="button"
                 onClick={() => void handleBrowseOutput()}
-                className="px-3 py-2.5 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#162228] text-[#0F172A] dark:text-[#F1F8FA] hover:border-[#85D1DB] transition-colors whitespace-nowrap shrink-0"
+                className="px-3 py-2.5 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#162228] text-[#0F172A] dark:text-[#F1F8FA] hover:border-brand-primary transition-colors whitespace-nowrap shrink-0"
               >
                 {t.btnBrowse}
               </button>
@@ -463,23 +581,27 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
           </div>
         </div>
 
-        {/* Options + Action Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <div className="flex flex-wrap items-center gap-4">
             <ToggleSwitch
               checked={config.scan_subfolders}
-              onChange={(v) => setConfig({ ...config, scan_subfolders: v })}
+              onChange={(v) => void persistConfig({ ...config, scan_subfolders: v }, true)}
               label={t.ceScanSubfolders}
             />
             <ToggleSwitch
               checked={config.all_sheets}
-              onChange={(v) => setConfig({ ...config, all_sheets: v })}
+              onChange={(v) => void persistConfig({ ...config, all_sheets: v }, true)}
               label={t.ceAllSheets}
             />
             <ToggleSwitch
               checked={config.flatten_newlines}
-              onChange={(v) => setConfig({ ...config, flatten_newlines: v })}
+              onChange={(v) => void persistConfig({ ...config, flatten_newlines: v }, true)}
               label={t.ceFlattenNewlines}
+            />
+            <ToggleSwitch
+              checked={config.ignore_yellow_rows ?? true}
+              onChange={(v) => void persistConfig({ ...config, ignore_yellow_rows: v }, true)}
+              label={t.ceIgnoreYellow}
             />
           </div>
 
@@ -488,7 +610,7 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
               type="button"
               onClick={() => void handleInspectSample()}
               disabled={busy}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#162228] text-[#0F172A] dark:text-[#F1F8FA] hover:border-[#85D1DB] transition-all duration-200 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#162228] text-[#0F172A] dark:text-[#F1F8FA] hover:border-brand-primary transition-all duration-200 whitespace-nowrap"
             >
               <FileSearch className="w-3.5 h-3.5" />
               <span>{t.ceInspectSampleBtn}</span>
@@ -498,7 +620,7 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
               type="button"
               onClick={() => void runAction("preview")}
               disabled={busy || !sourceDir.trim()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#B3EBF2] hover:bg-[#9BE2EC] text-[#0F172A] disabled:opacity-50 transition-all duration-200 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-soft hover:bg-brand-soft-hover text-[#0F172A] disabled:opacity-50 transition-all duration-200 whitespace-nowrap"
             >
               <Eye className="w-3.5 h-3.5" />
               <span>{t.cePreviewBtn}</span>
@@ -508,7 +630,7 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
               type="button"
               onClick={() => void runAction("export")}
               disabled={busy || !sourceDir.trim()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[#85D1DB] hover:bg-[#6EC3CE] text-[#0F172A] disabled:opacity-50 shadow-sm transition-all duration-200 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-brand-primary hover:bg-brand-primary-hover text-[#0F172A] disabled:opacity-50 shadow-sm transition-all duration-200 whitespace-nowrap"
             >
               <Play className="w-3.5 h-3.5" />
               <span>{t.ceExportBtn}</span>
@@ -521,7 +643,7 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
                 const target = result?.output_path || sourceDir.trim();
                 if (target) backendCall("fs.open_path", { path: target }).catch(() => {});
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] text-[#475569] dark:text-[#94B4BC] hover:text-[#0F172A] dark:hover:text-[#F1F8FA] hover:border-[#85D1DB] disabled:opacity-40 transition-all duration-200 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] text-[#475569] dark:text-[#94B4BC] hover:text-[#0F172A] dark:hover:text-[#F1F8FA] hover:border-brand-primary disabled:opacity-40 transition-all duration-200 whitespace-nowrap"
             >
               <FolderOpen className="w-3.5 h-3.5" />
               <span>{t.ceOpenOutputBtn}</span>
@@ -529,22 +651,20 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
           </div>
         </div>
 
-        {/* Progress Bar */}
         {busy && (
           <div className="w-full h-1.5 rounded-full bg-[#E2E8F0] dark:bg-[#1E2D33] overflow-hidden">
             <div
-              className="h-full bg-[#85D1DB] transition-all duration-200"
+              className="h-full bg-brand-primary transition-all duration-200"
               style={{ width: `${Math.max(progress, 8)}%` }}
             />
           </div>
         )}
 
-        {/* Notice Banner */}
         {notice.kind !== "idle" && (
           <div
             className={`px-3.5 py-2.5 rounded-xl text-xs font-medium border ${
               notice.kind === "ok"
-                ? "bg-[#B6F2D1]/50 border-[#85D1DB]/50 text-[#064E3B] dark:bg-[#12332B] dark:text-[#B6F2D1] dark:border-[#1F5647]"
+                ? "bg-[#B6F2D1]/50 border-brand-primary/50 text-[#064E3B] dark:bg-[#12332B] dark:text-[#B6F2D1] dark:border-[#1F5647]"
                 : "bg-rose-50 border-rose-200 text-rose-800 dark:bg-rose-950/50 dark:border-rose-900 dark:text-rose-200"
             }`}
           >
@@ -552,9 +672,8 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
           </div>
         )}
 
-        {/* Sample Inspection Summary */}
         {sampleInfo && (
-          <div className="rounded-xl border border-[#85D1DB]/40 bg-[#C9FDF2]/25 dark:bg-[#162228] p-3.5 space-y-2 text-xs">
+          <div className="rounded-xl border border-brand-primary/40 bg-brand-tint/25 dark:bg-[#162228] p-3.5 space-y-2 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-semibold text-[#0F172A] dark:text-[#F1F8FA]">
                 {t.ceSampleResultTitle}: <span className="font-mono">{sampleInfo.file_name}</span> (
@@ -579,7 +698,7 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
                     key={`${h.col_letter}-${h.text}`}
                     className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white dark:bg-[#111A1E] border border-[#E2E8F0] dark:border-[#1E2D33] text-[11px]"
                   >
-                    <span className="font-mono font-bold text-[#0F766E] dark:text-[#85D1DB]">
+                    <span className="font-mono font-bold text-brand-ink dark:text-brand-primary">
                       {h.col_letter}
                     </span>
                     <span className="text-[#0F172A] dark:text-[#F1F8FA]">{h.text}</span>
@@ -591,10 +710,9 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
         )}
       </div>
 
-      {/* Accordion 1: Column & Rule Config */}
       <AccordionCard
         title={t.ceConfigTitle}
-        icon={<SlidersHorizontal className="w-4 h-4 text-[#0F766E] dark:text-[#85D1DB]" />}
+        icon={<SlidersHorizontal className="w-4 h-4 text-brand-ink dark:text-brand-primary" />}
         badge={`${enabledFields.length}/${config.fields.length}`}
         open={configOpen}
         onOpenChange={setConfigOpen}
@@ -607,7 +725,7 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
                 setModalOpen(true);
               }}
               title={t.ceAddFieldBtn}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[#B3EBF2] hover:bg-[#9BE2EC] text-[#0F172A] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-brand-soft hover:bg-brand-soft-hover text-[#0F172A] transition-colors whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">{t.ceAddFieldBtn.replace(/^\+\s*/, "")}</span>
@@ -616,7 +734,7 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
               type="button"
               onClick={() => void persistConfig(config)}
               title={t.ceSaveConfigBtn}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[#85D1DB] hover:bg-[#6EC3CE] text-[#0F172A] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-brand-primary hover:bg-brand-primary-hover text-[#0F172A] transition-colors whitespace-nowrap shrink-0"
             >
               <Save className="w-3.5 h-3.5" />
               <span className="hidden xl:inline">{t.ceSaveConfigBtn}</span>
@@ -625,7 +743,7 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
               type="button"
               onClick={() => void handleResetConfig()}
               title={t.ceResetConfigBtn}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] text-[#475569] dark:text-[#94B4BC] hover:border-[#85D1DB] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] text-[#475569] dark:text-[#94B4BC] hover:border-brand-primary transition-colors whitespace-nowrap shrink-0"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span className="hidden xl:inline">{t.ceResetConfigBtn}</span>
@@ -640,7 +758,7 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
               onClick={() => setConfigTab("columns")}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 configTab === "columns"
-                  ? "bg-[#85D1DB] text-[#0F172A] shadow-sm"
+                  ? "bg-brand-primary text-[#0F172A] shadow-sm"
                   : "text-[#475569] dark:text-[#94B4BC]"
               }`}
             >
@@ -651,7 +769,7 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
               onClick={() => setConfigTab("rules")}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 configTab === "rules"
-                  ? "bg-[#85D1DB] text-[#0F172A] shadow-sm"
+                  ? "bg-brand-primary text-[#0F172A] shadow-sm"
                   : "text-[#475569] dark:text-[#94B4BC]"
               }`}
             >
@@ -676,7 +794,7 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
                   {config.fields.map((field, idx) => (
                     <tr
                       key={field.id}
-                      className="hover:bg-[#C9FDF2]/20 dark:hover:bg-[#162228]/70 transition-colors"
+                      className="hover:bg-brand-tint/20 dark:hover:bg-[#162228]/70 transition-colors"
                     >
                       <td className="px-3 py-2">
                         <ToggleSwitch
@@ -689,7 +807,7 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
                         {field.label}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap">
-                        <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#B3EBF2]/55 dark:bg-[#17282E] text-[#0F172A] dark:text-[#85D1DB]">
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-brand-soft/55 dark:bg-[#17282E] text-[#0F172A] dark:text-brand-primary">
                           {sourceTypeLabel(field.source_type)}
                         </span>
                       </td>
@@ -733,7 +851,7 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
                               setEditingIdx(idx);
                               setModalOpen(true);
                             }}
-                            className="p-1 rounded-lg text-[#0F766E] dark:text-[#85D1DB] hover:bg-[#B3EBF2]/50 dark:hover:bg-[#17282E]"
+                            className="p-1 rounded-lg text-brand-ink dark:text-brand-primary hover:bg-brand-soft/50 dark:hover:bg-[#17282E]"
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
@@ -875,21 +993,111 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
         </div>
       </AccordionCard>
 
-      {/* Accordion 2: Extraction Preview & Status Logs */}
       <AccordionCard
         title={t.ceOutputTitle}
-        icon={<Table2 className="w-4 h-4 text-[#0F766E] dark:text-[#85D1DB]" />}
+        icon={<Table2 className="w-4 h-4 text-brand-ink dark:text-brand-primary" />}
         badge={result ? result.summary.final_items : undefined}
         open={outputOpen}
         onOpenChange={setOutputOpen}
+        headerRight={
+          <div className="flex items-center gap-1.5 flex-wrap justify-end">
+            {formatMode !== "raw" && result && (
+              <>
+                <span className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[11px] font-semibold bg-[#B6F2D1] text-[#064E3B]">
+                  {formatMode === "ai" ? t.ceFormatAi : t.ceFormatOffline}
+                </span>
+                <button
+                  type="button"
+                  disabled={busy || formatting}
+                  onClick={handleResetToRaw}
+                  title={t.ceFormatReset}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] bg-white dark:bg-[#111A1E] text-[#475569] dark:text-[#94B4BC] hover:border-brand-primary disabled:opacity-45"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span className="hidden lg:inline">{t.ceFormatReset}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || formatting || result.rows.length === 0}
+                  onClick={() => void handleSaveFormattedExcel()}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[#B6F2D1] hover:bg-[#9BE9BF] text-[#064E3B] disabled:opacity-45 transition-colors whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{t.ceSaveFormattedBtn}</span>
+                </button>
+              </>
+            )}
+
+            <div className="relative" ref={formatDropdownRef}>
+              <button
+                type="button"
+                disabled={busy || formatting || !result || result.rows.length === 0}
+                onClick={() => setFormatMenuOpen((prev) => !prev)}
+                aria-expanded={formatMenuOpen}
+                aria-haspopup="menu"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-brand-primary hover:bg-brand-primary-hover text-[#0F172A] disabled:opacity-45 shadow-xs transition-all whitespace-nowrap"
+              >
+                <Wand2 className="w-3.5 h-3.5" />
+                <span>{t.ceFormattingBtn}</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                    formatMenuOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+
+              {formatMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-1.5 w-48 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-white dark:bg-[#111A1E] shadow-xl p-1 z-40 space-y-0.5"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void handleRunFormatting("ai")}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left hover:bg-brand-tint/55 dark:hover:bg-brand-dark-soft transition-colors whitespace-nowrap"
+                  >
+                    <div className="w-6 h-6 rounded-md bg-brand-soft dark:bg-[#183842] text-brand-ink dark:text-brand-primary flex items-center justify-center shrink-0">
+                      <Sparkles className="w-3.5 h-3.5" />
+                    </div>
+                    <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F1F8FA]">
+                      {t.ceFormatAi}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void handleRunFormatting("offline")}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left hover:bg-brand-tint/55 dark:hover:bg-brand-dark-soft transition-colors whitespace-nowrap"
+                  >
+                    <div className="w-6 h-6 rounded-md bg-[#B6F2D1]/70 dark:bg-[#12332B] text-[#064E3B] dark:text-[#B6F2D1] flex items-center justify-center shrink-0">
+                      <Cpu className="w-3.5 h-3.5" />
+                    </div>
+                    <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F1F8FA]">
+                      {t.ceFormatOffline}
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        }
       >
+        {formatting && !busy && (
+          <div className="w-full h-1.5 rounded-full bg-[#E2E8F0] dark:bg-[#1E2D33] overflow-hidden mb-3">
+            <div
+              className="h-full bg-brand-primary transition-all duration-200"
+              style={{ width: `${Math.max(progress, 12)}%` }}
+            />
+          </div>
+        )}
         {!result ? (
           <p className="text-xs text-[#475569] dark:text-[#94B4BC] py-4 text-center">
             {t.ceEmptyState}
           </p>
         ) : (
           <div className="space-y-3 pt-2">
-            {/* Summary Tiles */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <div className="rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] p-3">
                 <div className="text-lg font-bold text-[#0F172A] dark:text-[#F1F8FA]">
@@ -899,7 +1107,7 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
                   {t.ceStatFiles}
                 </div>
               </div>
-              <div className="rounded-xl border border-[#85D1DB]/40 bg-[#B6F2D1]/40 dark:bg-[#12332B] p-3">
+              <div className="rounded-xl border border-brand-primary/40 bg-[#B6F2D1]/40 dark:bg-[#12332B] p-3">
                 <div className="text-lg font-bold text-[#064E3B] dark:text-[#B6F2D1]">
                   {result.summary.success_files}
                 </div>
@@ -907,8 +1115,8 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
                   {t.ceStatSuccess}
                 </div>
               </div>
-              <div className="rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#C9FDF2]/30 dark:bg-[#162228] p-3">
-                <div className="text-lg font-bold text-[#0F172A] dark:text-[#85D1DB]">
+              <div className="rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-brand-tint/30 dark:bg-[#162228] p-3">
+                <div className="text-lg font-bold text-[#0F172A] dark:text-brand-primary">
                   {result.summary.final_items}
                 </div>
                 <div className="text-[11px] text-[#475569] dark:text-[#94B4BC]">
@@ -925,14 +1133,13 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
               </div>
             </div>
 
-            {/* Sub-tabs */}
             <div className="inline-flex p-1 rounded-xl bg-[#F8FAFC] dark:bg-[#0E1619] border border-[#E2E8F0] dark:border-[#1E2D33]">
               <button
                 type="button"
                 onClick={() => setOutputTab("data")}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                   outputTab === "data"
-                    ? "bg-[#85D1DB] text-[#0F172A] shadow-sm"
+                    ? "bg-brand-primary text-[#0F172A] shadow-sm"
                     : "text-[#475569] dark:text-[#94B4BC]"
                 }`}
               >
@@ -943,7 +1150,7 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
                 onClick={() => setOutputTab("files")}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                   outputTab === "files"
-                    ? "bg-[#85D1DB] text-[#0F172A] shadow-sm"
+                    ? "bg-brand-primary text-[#0F172A] shadow-sm"
                     : "text-[#475569] dark:text-[#94B4BC]"
                 }`}
               >
@@ -954,7 +1161,7 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
                 onClick={() => setOutputTab("logs")}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                   outputTab === "logs"
-                    ? "bg-[#85D1DB] text-[#0F172A] shadow-sm"
+                    ? "bg-brand-primary text-[#0F172A] shadow-sm"
                     : "text-[#475569] dark:text-[#94B4BC]"
                 }`}
               >
@@ -979,7 +1186,7 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
                     {visibleRows.map((row, rIdx) => (
                       <tr
                         key={rIdx}
-                        className="hover:bg-[#C9FDF2]/20 dark:hover:bg-[#162228]/70"
+                        className="hover:bg-brand-tint/20 dark:hover:bg-[#162228]/70"
                       >
                         <td className="px-3 py-2 text-[#94A3B8] font-mono">{rIdx + 1}</td>
                         {result.columns.map((col) => (
@@ -1016,7 +1223,7 @@ export function ContractExtractorView({ t }: ContractExtractorViewProps) {
                     {result.logs.map((entry, idx) => (
                       <tr
                         key={idx}
-                        className="hover:bg-[#C9FDF2]/20 dark:hover:bg-[#162228]/70"
+                        className="hover:bg-brand-tint/20 dark:hover:bg-[#162228]/70"
                       >
                         <td className="px-3 py-2 font-medium text-[#0F172A] dark:text-[#F1F8FA]">
                           {entry.file}

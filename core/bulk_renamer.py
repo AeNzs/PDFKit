@@ -23,6 +23,16 @@ class RenameEntry:
     resolved_new_name: str
     status: str  # ready | missing | same | conflict | duplicate_target | invalid | renamed | error
     error_message: str = ""
+    item_type: str = "file"  # file | folder
+
+
+def _normalize_target_type(raw: Any) -> str:
+    val = str(raw or "files").strip().lower()
+    if val in ("folder", "folders", "dir", "dirs"):
+        return "folders"
+    if val in ("both", "all", "file_folder"):
+        return "both"
+    return "files"
 
 
 def _clean_path(raw: Any) -> str:
@@ -58,33 +68,44 @@ def _resolve_new_filename(old_filename: str, raw_new: str, keep_extension: bool)
     return f"{cleaned}{old_ext}"
 
 
-def _scan_files(root_dir: str, include_subfolders: bool):
-    by_exact: Dict[str, List[Tuple[str, str, str]]] = {}
-    by_stem: Dict[str, List[Tuple[str, str, str]]] = {}
-    by_rel: Dict[str, Tuple[str, str, str]] = {}
+def _scan_items(root_dir: str, include_subfolders: bool, target_type: str = "files"):
+    """Scan files and/or folders inside root_dir and build exact/stem/relative lookup maps."""
+    t_type = _normalize_target_type(target_type)
+    want_files = t_type in ("files", "both")
+    want_folders = t_type in ("folders", "both")
+
+    by_exact: Dict[str, List[Tuple[str, str, str, str]]] = {}
+    by_stem: Dict[str, List[Tuple[str, str, str, str]]] = {}
+    by_rel: Dict[str, List[Tuple[str, str, str, str]]] = {}
+
+    def _register(name: str, full_path: str, rel_dir: str, item_type: str) -> None:
+        item = (name, full_path, rel_dir, item_type)
+        by_exact.setdefault(name.lower(), []).append(item)
+        rel_path = os.path.join(rel_dir, name) if rel_dir else name
+        by_rel.setdefault(rel_path.replace("\\", "/").lower(), []).append(item)
+        if item_type == "file":
+            stem = os.path.splitext(name)[0].lower()
+            by_stem.setdefault(stem, []).append(item)
 
     if include_subfolders:
-        for walk_root, _dirs, files in os.walk(root_dir):
+        for walk_root, dirs, files in os.walk(root_dir):
             rel_dir = os.path.relpath(walk_root, root_dir)
             if rel_dir == ".":
                 rel_dir = ""
-            for fname in sorted(files, key=lambda s: s.lower()):
-                full_path = os.path.join(walk_root, fname)
-                rel_path = os.path.join(rel_dir, fname) if rel_dir else fname
-                item = (fname, full_path, rel_dir)
-                by_exact.setdefault(fname.lower(), []).append(item)
-                stem = os.path.splitext(fname)[0].lower()
-                by_stem.setdefault(stem, []).append(item)
-                by_rel[rel_path.replace("\\", "/").lower()] = item
+            if want_folders:
+                for dname in sorted(dirs, key=lambda s: s.lower()):
+                    _register(dname, os.path.join(walk_root, dname), rel_dir, "folder")
+            if want_files:
+                for fname in sorted(files, key=lambda s: s.lower()):
+                    _register(fname, os.path.join(walk_root, fname), rel_dir, "file")
     else:
         for entry in sorted(os.scandir(root_dir), key=lambda e: e.name.lower()):
-            if not entry.is_file():
-                continue
-            item = (entry.name, entry.path, "")
-            by_exact.setdefault(entry.name.lower(), []).append(item)
-            stem = os.path.splitext(entry.name)[0].lower()
-            by_stem.setdefault(stem, []).append(item)
-            by_rel[entry.name.lower()] = item
+            if entry.is_dir():
+                if want_folders:
+                    _register(entry.name, entry.path, "", "folder")
+            elif entry.is_file():
+                if want_files:
+                    _register(entry.name, entry.path, "", "file")
 
     return by_exact, by_stem, by_rel
 
@@ -94,18 +115,21 @@ def preview_bulk_rename(
     rows: List[Dict[str, Any]],
     include_subfolders: bool = False,
     keep_extension: bool = True,
+    target_type: str = "files",
 ) -> List[RenameEntry]:
-    """Match rows against files in root_dir and validate destination names/conflicts."""
+    """Match rows against files/folders in root_dir and validate destination names/conflicts."""
     clean_root = _clean_path(root_dir)
     if not clean_root or not os.path.isdir(clean_root):
         raise ValueError("Please select a valid Target Folder.")
 
-    by_exact, by_stem, by_rel = _scan_files(clean_root, include_subfolders)
+    t_type = _normalize_target_type(target_type)
+    default_item_type = "folder" if t_type == "folders" else "file"
+    by_exact, by_stem, by_rel = _scan_items(clean_root, include_subfolders, t_type)
     entries: List[RenameEntry] = []
 
     for idx, row in enumerate(rows, start=1):
-        old_raw = str(row.get("old_name") or "").strip()
-        new_raw = str(row.get("new_name") or "").strip()
+        old_raw = str(row.get("old_name") or "").strip().rstrip("/\\")
+        new_raw = str(row.get("new_name") or "").strip().rstrip("/\\")
         if not old_raw and not new_raw:
             continue
 
@@ -121,20 +145,19 @@ def preview_bulk_rename(
                     resolved_old_name="",
                     resolved_new_name="",
                     status="invalid",
-                    error_message="Source filename is empty",
+                    error_message="Source name is empty",
+                    item_type=default_item_type,
                 )
             )
             continue
 
-        matches: List[Tuple[str, str, str]] = []
+        matches: List[Tuple[str, str, str, str]] = []
         norm_rel = old_raw.replace("\\", "/").lstrip("./").lower()
         if "/" in norm_rel:
-            hit = by_rel.get(norm_rel)
-            if hit:
-                matches = [hit]
+            matches = by_rel.get(norm_rel, [])
         else:
             matches = by_exact.get(old_raw.lower(), [])
-            if not matches:
+            if not matches and t_type != "folders":
                 matches = by_stem.get(old_raw.lower(), [])
 
         if not matches:
@@ -149,12 +172,13 @@ def preview_bulk_rename(
                     resolved_old_name=old_raw,
                     resolved_new_name=new_raw,
                     status="missing",
-                    error_message="File not found in folder",
+                    error_message="Item not found in folder",
+                    item_type=default_item_type,
                 )
             )
             continue
 
-        for actual_fname, full_path, rel_dir in matches:
+        for actual_name, full_path, rel_dir, item_type in matches:
             if _has_invalid_filename_chars(new_raw):
                 entries.append(
                     RenameEntry(
@@ -164,15 +188,20 @@ def preview_bulk_rename(
                         matched_path=full_path,
                         rel_dir=rel_dir,
                         target_path="",
-                        resolved_old_name=actual_fname,
+                        resolved_old_name=actual_name,
                         resolved_new_name=new_raw,
                         status="invalid",
-                        error_message="Invalid or empty target filename",
+                        error_message="Invalid or empty target name",
+                        item_type=item_type,
                     )
                 )
                 continue
 
-            resolved_new = _resolve_new_filename(actual_fname, new_raw, keep_extension)
+            if item_type == "folder":
+                resolved_new = new_raw.strip()
+            else:
+                resolved_new = _resolve_new_filename(actual_name, new_raw, keep_extension)
+
             if _has_invalid_filename_chars(resolved_new):
                 entries.append(
                     RenameEntry(
@@ -182,10 +211,11 @@ def preview_bulk_rename(
                         matched_path=full_path,
                         rel_dir=rel_dir,
                         target_path="",
-                        resolved_old_name=actual_fname,
+                        resolved_old_name=actual_name,
                         resolved_new_name=resolved_new,
                         status="invalid",
-                        error_message="Invalid resolved filename",
+                        error_message="Invalid resolved name",
+                        item_type=item_type,
                     )
                 )
                 continue
@@ -194,7 +224,7 @@ def preview_bulk_rename(
             src_abs = os.path.abspath(full_path).lower()
             dst_abs = os.path.abspath(target_path).lower()
 
-            if resolved_new == actual_fname:
+            if resolved_new == actual_name:
                 status = "same"
                 err = ""
             elif src_abs == dst_abs:
@@ -203,7 +233,7 @@ def preview_bulk_rename(
                 err = ""
             elif os.path.exists(target_path):
                 status = "conflict"
-                err = "Target filename already exists"
+                err = "Target name already exists"
             else:
                 status = "ready"
                 err = ""
@@ -216,14 +246,15 @@ def preview_bulk_rename(
                     matched_path=full_path,
                     rel_dir=rel_dir,
                     target_path=target_path,
-                    resolved_old_name=actual_fname,
+                    resolved_old_name=actual_name,
                     resolved_new_name=resolved_new,
                     status=status,
                     error_message=err,
+                    item_type=item_type,
                 )
             )
 
-    # Detect duplicate target filenames within the same batch
+    # Detect duplicate target paths within the same batch
     target_counts: Dict[str, List[int]] = {}
     for pos, e in enumerate(entries):
         if e.status == "ready" and e.target_path:
@@ -234,7 +265,7 @@ def preview_bulk_rename(
         if len(positions) > 1:
             for pos in positions:
                 entries[pos].status = "duplicate_target"
-                entries[pos].error_message = "Duplicate target filename in batch"
+                entries[pos].error_message = "Duplicate target name in batch"
 
     return entries
 
@@ -244,11 +275,16 @@ def preview_bulk_rename_pattern(
     rules: Dict[str, Any],
     include_subfolders: bool = False,
     keep_extension: bool = True,
+    target_type: str = "files",
 ) -> List[RenameEntry]:
     """Generate RenameEntry preview rows using pattern rules (find/replace, prefix/suffix, case, numbering)."""
     clean_root = _clean_path(root_dir)
     if not clean_root or not os.path.isdir(clean_root):
         raise ValueError("Please select a valid Target Folder.")
+
+    t_type = _normalize_target_type(target_type)
+    want_files = t_type in ("files", "both")
+    want_folders = t_type in ("folders", "both")
 
     find_text = str(rules.get("find_text") or "")
     replace_text = str(rules.get("replace_text") or "")
@@ -268,31 +304,45 @@ def preview_bulk_rename_pattern(
         if ext.strip().lstrip(".")
     }
 
-    collected: List[Tuple[str, str, str]] = []
+    collected: List[Tuple[str, str, str, str]] = []
     if include_subfolders:
-        for walk_root, _dirs, files in os.walk(clean_root):
+        for walk_root, dirs, files in os.walk(clean_root):
             rel_dir = os.path.relpath(walk_root, clean_root)
             if rel_dir == ".":
                 rel_dir = ""
-            for fname in files:
-                collected.append((fname, os.path.join(walk_root, fname), rel_dir))
+            if want_folders:
+                for dname in dirs:
+                    collected.append((dname, os.path.join(walk_root, dname), rel_dir, "folder"))
+            if want_files:
+                for fname in files:
+                    collected.append((fname, os.path.join(walk_root, fname), rel_dir, "file"))
     else:
         for entry in os.scandir(clean_root):
-            if entry.is_file():
-                collected.append((entry.name, entry.path, ""))
+            if entry.is_dir():
+                if want_folders:
+                    collected.append((entry.name, entry.path, "", "folder"))
+            elif entry.is_file():
+                if want_files:
+                    collected.append((entry.name, entry.path, "", "file"))
 
-    collected.sort(key=lambda item: (item[2].lower(), item[0].lower()))
+    collected.sort(key=lambda item: (item[2].lower(), item[0].lower(), item[3]))
 
     entries: List[RenameEntry] = []
     counter = 0
-    for actual_fname, full_path, rel_dir in collected:
-        stem, ext = os.path.splitext(actual_fname)
-        if allowed_exts and ext.lstrip(".").lower() not in allowed_exts:
-            continue
+    for actual_name, full_path, rel_dir, item_type in collected:
+        if item_type == "folder":
+            if allowed_exts and t_type == "both":
+                continue
+            ext = ""
+            target_base = actual_name
+        else:
+            stem, ext = os.path.splitext(actual_name)
+            if allowed_exts and ext.lstrip(".").lower() not in allowed_exts:
+                continue
+            target_base = stem if keep_extension else actual_name
 
         counter += 1
         row_idx = counter
-        target_base = stem if keep_extension else actual_fname
 
         if find_text:
             if case_sensitive:
@@ -322,20 +372,21 @@ def preview_bulk_rename_pattern(
             else:
                 target_base = f"{num_str}{numbering_sep}{target_base}"
 
-        resolved_new = f"{target_base}{ext}" if keep_extension else target_base
+        resolved_new = f"{target_base}{ext}" if (item_type == "file" and keep_extension) else target_base
         if _has_invalid_filename_chars(resolved_new):
             entries.append(
                 RenameEntry(
                     row=row_idx,
-                    old_name=actual_fname,
+                    old_name=actual_name,
                     new_name=resolved_new,
                     matched_path=full_path,
                     rel_dir=rel_dir,
                     target_path="",
-                    resolved_old_name=actual_fname,
+                    resolved_old_name=actual_name,
                     resolved_new_name=resolved_new,
                     status="invalid",
-                    error_message="Invalid or empty target filename",
+                    error_message="Invalid or empty target name",
+                    item_type=item_type,
                 )
             )
             continue
@@ -344,7 +395,7 @@ def preview_bulk_rename_pattern(
         src_abs = os.path.abspath(full_path).lower()
         dst_abs = os.path.abspath(target_path).lower()
 
-        if resolved_new == actual_fname:
+        if resolved_new == actual_name:
             status = "same"
             err = ""
         elif src_abs == dst_abs:
@@ -352,7 +403,7 @@ def preview_bulk_rename_pattern(
             err = ""
         elif os.path.exists(target_path):
             status = "conflict"
-            err = "Target filename already exists"
+            err = "Target name already exists"
         else:
             status = "ready"
             err = ""
@@ -360,15 +411,16 @@ def preview_bulk_rename_pattern(
         entries.append(
             RenameEntry(
                 row=row_idx,
-                old_name=actual_fname,
+                old_name=actual_name,
                 new_name=resolved_new,
                 matched_path=full_path,
                 rel_dir=rel_dir,
                 target_path=target_path,
-                resolved_old_name=actual_fname,
+                resolved_old_name=actual_name,
                 resolved_new_name=resolved_new,
                 status=status,
                 error_message=err,
+                item_type=item_type,
             )
         )
 
@@ -382,7 +434,7 @@ def preview_bulk_rename_pattern(
         if len(positions) > 1:
             for pos in positions:
                 entries[pos].status = "duplicate_target"
-                entries[pos].error_message = "Duplicate target filename in batch"
+                entries[pos].error_message = "Duplicate target name in batch"
 
     return entries
 
@@ -402,12 +454,20 @@ def _rename_single_file(src: str, dst: str) -> None:
     os.rename(src, dst)
 
 
+def _item_exists_by_type(path: str, item_type: str) -> bool:
+    if item_type == "folder":
+        return os.path.isdir(path)
+    if item_type == "file":
+        return os.path.isfile(path)
+    return os.path.exists(path)
+
+
 def execute_bulk_rename(
     entries: List[RenameEntry],
     log: Callable[[str], None],
     progress: Optional[Callable[[int, int], None]] = None,
 ) -> Dict[str, Any]:
-    """Execute validated rename operations and return summary + undo history."""
+    """Execute validated rename operations bottom-up (files before parent folders) and return undo history."""
     renamed = 0
     skipped = 0
     missing = 0
@@ -416,7 +476,17 @@ def execute_bulk_rename(
     total = len(entries)
     undo_records: List[Dict[str, str]] = []
 
-    for idx, entry in enumerate(entries, start=1):
+    ordered_indices = sorted(
+        range(total),
+        key=lambda i: (
+            -os.path.normpath(entries[i].matched_path).count(os.sep) if entries[i].matched_path else 0,
+            0 if entries[i].item_type == "file" else 1,
+            i,
+        ),
+    )
+
+    for step, pos in enumerate(ordered_indices, start=1):
+        entry = entries[pos]
         if entry.status != "ready":
             if entry.status == "missing":
                 missing += 1
@@ -431,16 +501,16 @@ def execute_bulk_rename(
                 skipped += 1
                 log(f"[SKIP] Row {entry.row}: {entry.resolved_old_name} ({entry.status})")
             if progress:
-                progress(idx, total)
+                progress(step, total)
             continue
 
-        if not os.path.isfile(entry.matched_path):
+        if not _item_exists_by_type(entry.matched_path, entry.item_type):
             entry.status = "missing"
-            entry.error_message = "Source file no longer exists"
+            entry.error_message = "Source item no longer exists"
             missing += 1
             log(f"[NOT FOUND] Row {entry.row}: {entry.matched_path}")
             if progress:
-                progress(idx, total)
+                progress(step, total)
             continue
 
         try:
@@ -448,9 +518,16 @@ def execute_bulk_rename(
             entry.status = "renamed"
             entry.error_message = ""
             renamed += 1
-            undo_records.append({"from": entry.target_path, "to": entry.matched_path})
+            undo_records.append(
+                {
+                    "from": entry.target_path,
+                    "to": entry.matched_path,
+                    "item_type": entry.item_type,
+                }
+            )
+            tag = "DIR" if entry.item_type == "folder" else "FILE"
             log(
-                f"[RENAMED] Row {entry.row}: {entry.resolved_old_name} -> {entry.resolved_new_name}"
+                f"[RENAMED] [{tag}] Row {entry.row}: {entry.resolved_old_name} -> {entry.resolved_new_name}"
             )
         except Exception as exc:
             entry.status = "error"
@@ -459,7 +536,7 @@ def execute_bulk_rename(
             log(f"[ERROR] Row {entry.row}: {entry.resolved_old_name} ({exc})")
 
         if progress:
-            progress(idx, total)
+            progress(step, total)
 
     return {
         "summary": {
@@ -479,14 +556,14 @@ def undo_bulk_rename(
     log: Callable[[str], None],
     progress: Optional[Callable[[int, int], None]] = None,
 ) -> Dict[str, int]:
-    """Revert the most recent bulk rename batch in reverse order."""
+    """Revert the most recent bulk rename batch in reverse order (top-down for nested folders)."""
     reverted = 0
     errors = 0
     total = len(undo_records)
     for idx, rec in enumerate(reversed(undo_records), start=1):
         src = str(rec.get("from") or "")
         dst = str(rec.get("to") or "")
-        if not src or not dst or not os.path.isfile(src):
+        if not src or not dst or not os.path.exists(src):
             errors += 1
             log(f"[UNDO MISS] {src}")
             if progress:

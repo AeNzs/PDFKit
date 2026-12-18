@@ -1,5 +1,9 @@
 export type LanguageCode = "id" | "zh" | "en";
 export type ThemeMode = "light" | "dark";
+export type AccentThemeId = "aqua" | "rose" | "sand" | "sage" | "violet" | "stone";
+export type FontPresetId = "system" | "jakarta" | "cjk" | "mono";
+export type FontSizeId = "compact" | "normal" | "large";
+export type SettingsTabId = "appearance" | "ai" | "about";
 export type ToolId =
   | "home"
   | "pdf_sign"
@@ -11,7 +15,6 @@ export type ToolId =
   | "bulk_rename"
   | "contract_extractor";
 export type OpenableToolId = Exclude<ToolId, "home">;
-export type ModuleId = OpenableToolId;
 export type NavGroupId = "pdf_tools" | "file_organizer" | "file_utilities";
 
 export interface SplitMappingRow {
@@ -26,6 +29,8 @@ export interface MoveMappingRow {
   folder_name: string;
   item_type: "auto" | "file" | "folder";
 }
+
+export type RenameTargetType = "files" | "folders" | "both";
 
 export interface RenameMappingRow {
   id: string;
@@ -44,11 +49,13 @@ export interface RenameEntry {
   resolved_new_name: string;
   status: string;
   error_message: string;
+  item_type?: "file" | "folder" | string;
 }
 
 export interface UndoRenameRecord {
   from: string;
   to: string;
+  item_type?: "file" | "folder" | string;
 }
 
 export interface MergeExtensionStat {
@@ -138,7 +145,6 @@ export interface ExcelPreviewPageData {
 export interface AppInfo {
   version: string;
   repo: string;
-  watermark: string;
   signature_config_path: string;
   signature_settings_path: string;
   logic_config_path: string;
@@ -292,6 +298,7 @@ export interface ContractExtractorConfig {
   scan_subfolders: boolean;
   all_sheets: boolean;
   flatten_newlines: boolean;
+  ignore_yellow_rows: boolean;
   exclude_prefixes: string[];
   output_filename: string;
   fields: ContractFieldRule[];
@@ -313,6 +320,7 @@ export interface ContractExtractSummary {
   raw_items: number;
   final_items: number;
   duplicates_removed: number;
+  yellow_skipped?: number;
 }
 
 export interface ContractExtractResult {
@@ -398,4 +406,38 @@ export interface AuditCompletenessResult {
     complete_folders: number;
     incomplete_folders: number;
   };
+}
+
+export interface AiModelOption {
+  id: string;
+  label: string;
+  description: string;
+}
+
+export interface AiDailyUsage {
+  date: string;
+  requests: number;
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  last_rate_limit?: string;
+}
+
+export interface AiSettings {
+  api_key?: string;
+  api_key_masked?: string;
+  has_api_key: boolean;
+  model: string;
+  available_models: AiModelOption[];
+  models_refreshed_at?: string;
+  usage?: AiDailyUsage;
+}
+
+export type ContractFormatMode = "raw" | "offline" | "ai";
+
+export interface ContractFormatResult {
+  columns: string[];
+  rows: Record<string, string>[];
+  mode: "offline" | "ai" | string;
+  model: string;
 }

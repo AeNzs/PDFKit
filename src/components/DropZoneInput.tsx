@@ -166,13 +166,13 @@ export function DropZoneInput({
       <div
         className={`group flex items-center gap-1.5 p-1.5 rounded-xl border transition-all duration-200 ease-out ${
           dragOver
-            ? "border-[#85D1DB] bg-[#C9FDF2]/50 dark:bg-[#173036] ring-2 ring-[#85D1DB]/40"
-            : "border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] hover:border-[#85D1DB]/70 hover:bg-[#C9FDF2]/25 dark:hover:bg-[#142025]"
+            ? "border-brand-primary bg-brand-tint/50 dark:bg-[#173036] ring-2 ring-brand-primary/40"
+            : "border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] hover:border-brand-primary/70 hover:bg-brand-tint/25 dark:hover:bg-[#142025]"
         }`}
       >
         <div className="pl-2 text-[#475569] dark:text-[#94B4BC] shrink-0">
           {dragOver ? (
-            <UploadCloud className="w-4 h-4 text-[#0F172A] dark:text-[#85D1DB]" />
+            <UploadCloud className="w-4 h-4 text-[#0F172A] dark:text-brand-primary" />
           ) : mode === "dir" ? (
             <FolderOpen className="w-4 h-4" />
           ) : (
@@ -198,7 +198,7 @@ export function DropZoneInput({
             aria-label={recentLabel}
             className={`p-1 rounded-lg transition-colors ${
               historyOpen
-                ? "bg-[#B3EBF2] text-[#0F172A] dark:bg-[#173138] dark:text-[#85D1DB]"
+                ? "bg-brand-soft text-[#0F172A] dark:bg-[#173138] dark:text-brand-primary"
                 : "text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#F1F8FA] hover:bg-[#E2E8F0]/70 dark:hover:bg-[#1E2D33]"
             }`}
           >
@@ -222,7 +222,7 @@ export function DropZoneInput({
             <button
               type="button"
               onClick={handleBrowseFile}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-[#162227] border border-[#E2E8F0] dark:border-[#24373E] text-[#0F172A] dark:text-[#F1F8FA] hover:bg-[#B3EBF2]/60 dark:hover:bg-[#1D343C] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#85D1DB]"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-[#162227] border border-[#E2E8F0] dark:border-[#24373E] text-[#0F172A] dark:text-[#F1F8FA] hover:bg-brand-soft/60 dark:hover:bg-[#1D343C] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>{fileBtnLabel}</span>
@@ -230,7 +230,7 @@ export function DropZoneInput({
             <button
               type="button"
               onClick={handleBrowseFolder}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-[#162227] border border-[#E2E8F0] dark:border-[#24373E] text-[#0F172A] dark:text-[#F1F8FA] hover:bg-[#B3EBF2]/60 dark:hover:bg-[#1D343C] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#85D1DB]"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-[#162227] border border-[#E2E8F0] dark:border-[#24373E] text-[#0F172A] dark:text-[#F1F8FA] hover:bg-brand-soft/60 dark:hover:bg-[#1D343C] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
             >
               <FolderOpen className="w-3.5 h-3.5" />
               <span>{folderBtnLabel}</span>
@@ -240,7 +240,7 @@ export function DropZoneInput({
           <button
             type="button"
             onClick={mode === "dir" ? handleBrowseFolder : handleBrowseFile}
-            className="shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-[#162227] border border-[#E2E8F0] dark:border-[#24373E] text-[#0F172A] dark:text-[#F1F8FA] hover:bg-[#B3EBF2]/60 dark:hover:bg-[#1D343C] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#85D1DB]"
+            className="shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-[#162227] border border-[#E2E8F0] dark:border-[#24373E] text-[#0F172A] dark:text-[#F1F8FA] hover:bg-brand-soft/60 dark:hover:bg-[#1D343C] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
           >
             {browseLabel}
           </button>
@@ -248,7 +248,7 @@ export function DropZoneInput({
       </div>
 
       {historyOpen && historyKey && recentPaths.length > 0 && (
-        <div className="absolute left-0 right-0 mt-1.5 z-40 rounded-xl border border-[#85D1DB]/45 dark:border-[#1E2D33] bg-white/95 dark:bg-[#111A1E]/95 backdrop-blur-xl shadow-lg p-1.5 space-y-0.5">
+        <div className="absolute left-0 right-0 mt-1.5 z-40 rounded-xl border border-brand-primary/45 dark:border-[#1E2D33] bg-white dark:bg-[#111A1E] shadow-lg p-1.5 space-y-0.5">
           <div className="flex items-center justify-between px-2 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[#475569] dark:text-[#94B4BC]">
             <span>{recentLabel}</span>
             <button
@@ -273,7 +273,7 @@ export function DropZoneInput({
                 recordPath(rp);
                 setHistoryOpen(false);
               }}
-              className="w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] font-mono text-[#0F172A] dark:text-[#F1F8FA] hover:bg-[#C9FDF2]/50 dark:hover:bg-[#16282E] truncate transition-colors"
+              className="w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] font-mono text-[#0F172A] dark:text-[#F1F8FA] hover:bg-brand-tint/50 dark:hover:bg-[#16282E] truncate transition-colors"
               title={rp}
             >
               {rp}

@@ -45,11 +45,11 @@ export function CustomPaperLayoutModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/40 dark:bg-black/60 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/40 dark:bg-black/60 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-lg rounded-2xl border border-[#85D1DB]/45 dark:border-[#1E2D33] bg-white/95 dark:bg-[#111A1E]/95 backdrop-blur-xl shadow-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div className="w-full max-w-lg rounded-2xl border border-brand-primary/45 dark:border-[#1E2D33] bg-white dark:bg-[#111A1E] shadow-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#F1F8FA]">
             {t.epModalTitle}
@@ -57,13 +57,13 @@ export function CustomPaperLayoutModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close"
             className="p-1.5 rounded-xl text-[#475569] hover:bg-rose-500 hover:text-white transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Name + Live Mini Paper Ratio Preview */}
         <div className="flex items-center gap-4">
           <div className="flex-1 space-y-3 text-xs">
             <label className="block space-y-1">
@@ -101,7 +101,7 @@ export function CustomPaperLayoutModal({
                 onClick={() =>
                   setForm({ ...form, width_mm: form.height_mm, height_mm: form.width_mm })
                 }
-                className="p-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/45 dark:hover:bg-[#192B31] shrink-0"
+                className="p-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-brand-tint/45 dark:hover:bg-[#192B31] shrink-0"
               >
                 <ArrowLeftRight className="w-4 h-4" />
               </button>
@@ -126,10 +126,10 @@ export function CustomPaperLayoutModal({
           <div className="w-28 shrink-0 flex flex-col items-center justify-center gap-1.5 p-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619]">
             <div className="h-20 w-20 flex items-center justify-center">
               <div
-                className="rounded border-2 border-[#85D1DB] bg-white dark:bg-[#16282E] shadow-xs flex items-center justify-center"
+                className="rounded border-2 border-brand-primary bg-white dark:bg-[#16282E] shadow-xs flex items-center justify-center"
                 style={{ width: `${boxW}px`, height: `${boxH}px` }}
               >
-                <span className="text-[9px] font-mono text-[#0F766E] dark:text-[#85D1DB]">
+                <span className="text-[9px] font-mono text-brand-ink dark:text-brand-primary">
                   {form.orientation === "landscape" ? "L" : "P"}
                 </span>
               </div>
@@ -140,7 +140,6 @@ export function CustomPaperLayoutModal({
           </div>
         </div>
 
-        {/* Default Orientation + Scaling */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
           <div className="space-y-1">
             <span className="font-semibold text-[#475569] dark:text-[#94B4BC]">
@@ -154,7 +153,7 @@ export function CustomPaperLayoutModal({
                   onClick={() => setForm({ ...form, orientation: ori })}
                   className={`py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                     form.orientation === ori
-                      ? "bg-[#B3EBF2] text-[#0F172A] dark:bg-[#163038] dark:text-[#85D1DB]"
+                      ? "bg-brand-soft text-[#0F172A] dark:bg-brand-dark-soft dark:text-brand-primary"
                       : "text-[#475569] dark:text-[#94B4BC]"
                   }`}
                 >
@@ -202,7 +201,6 @@ export function CustomPaperLayoutModal({
           </label>
         )}
 
-        {/* Margin preset */}
         <div className="space-y-2 text-xs">
           <label className="block space-y-1">
             <span className="font-semibold text-[#475569] dark:text-[#94B4BC]">
@@ -252,14 +250,13 @@ export function CustomPaperLayoutModal({
           )}
         </div>
 
-        {/* Center & Gridlines defaults */}
         <div className="flex flex-wrap gap-4 text-xs pt-1">
           <label className="inline-flex items-center gap-1.5 cursor-pointer">
             <input
               type="checkbox"
               checked={form.center_h}
               onChange={(e) => setForm({ ...form, center_h: e.target.checked })}
-              className="rounded accent-[#0F766E]"
+              className="rounded accent-brand-ink"
             />
             <span>{t.epOptCenterH}</span>
           </label>
@@ -268,7 +265,7 @@ export function CustomPaperLayoutModal({
               type="checkbox"
               checked={form.center_v}
               onChange={(e) => setForm({ ...form, center_v: e.target.checked })}
-              className="rounded accent-[#0F766E]"
+              className="rounded accent-brand-ink"
             />
             <span>{t.epOptCenterV}</span>
           </label>
@@ -277,7 +274,7 @@ export function CustomPaperLayoutModal({
               type="checkbox"
               checked={form.gridlines}
               onChange={(e) => setForm({ ...form, gridlines: e.target.checked })}
-              className="rounded accent-[#0F766E]"
+              className="rounded accent-brand-ink"
             />
             <span>{t.epOptGridlines}</span>
           </label>
@@ -304,7 +301,7 @@ export function CustomPaperLayoutModal({
                 height_mm: Math.max(30, Math.min(1200, Number(form.height_mm) || 297)),
               })
             }
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-[#85D1DB] text-[#0F172A] hover:brightness-95 disabled:opacity-40"
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-brand-primary text-[#0F172A] hover:brightness-95 disabled:opacity-40"
           >
             {t.btnSave}
           </button>

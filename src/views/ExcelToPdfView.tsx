@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { type WheelEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -64,6 +64,9 @@ const DEFAULT_OPTIONS: ExcelPdfOptions = {
   selected_sheets: [],
 };
 
+const PREVIEW_RENDER_SCALE = 2.2;
+const ZOOM_STEPS = [0.4, 0.5, 0.65, 0.8, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
+
 export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
   const [excelSource, setExcelSource] = usePersistedPath("excel_source");
   const [fileCount, setFileCount] = useState(0);
@@ -82,9 +85,12 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
 
   const [previewData, setPreviewData] = useState<ExcelPreviewPageData | null>(null);
   const [previewPage, setPreviewPage] = useState(0);
-  const [previewZoom, setPreviewZoom] = useState(1.15);
+  const [previewZoom, setPreviewZoom] = useState(1.0);
+  const [fitWidth, setFitWidth] = useState(true);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState("");
+  const previewBoxRef = useRef<HTMLDivElement | null>(null);
+  const previewImgRef = useRef<HTMLImageElement | null>(null);
 
   const [outputOpen, setOutputOpen] = useState(false);
   const [running, setRunning] = useState(false);
@@ -205,7 +211,7 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
     setOptions((prev) => ({ ...prev, paper_id: paperId }));
   };
 
-  const fetchPreview = async (pg = previewPage, zm = previewZoom) => {
+  const fetchPreview = async (pg = previewPage) => {
     if (!excelSource.trim()) {
       setPreviewError(t.epPhSource);
       return;
@@ -217,7 +223,7 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
         excel_source: excelSource,
         options,
         page_index: pg,
-        zoom: zm,
+        zoom: PREVIEW_RENDER_SCALE,
         custom_layouts: customLayouts,
       });
       setPreviewData(res);
@@ -227,6 +233,49 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
       setPreviewError(err instanceof Error ? err.message : String(err));
     } finally {
       setPreviewLoading(false);
+    }
+  };
+
+  const basePageWidthPx = previewData
+    ? Math.max(240, Math.round(previewData.page_width_mm * 2.83464567))
+    : 595;
+
+  const getEffectiveZoom = () => {
+    if (!fitWidth) return previewZoom;
+    const imgW = previewImgRef.current?.clientWidth || 0;
+    return imgW > 0 ? imgW / basePageWidthPx : 1.0;
+  };
+
+  const handleZoomIn = () => {
+    const cur = getEffectiveZoom();
+    const next = ZOOM_STEPS.find((z) => z > cur + 0.03) ?? ZOOM_STEPS[ZOOM_STEPS.length - 1];
+    setFitWidth(false);
+    setPreviewZoom(next);
+  };
+
+  const handleZoomOut = () => {
+    const cur = getEffectiveZoom();
+    const next = [...ZOOM_STEPS].reverse().find((z) => z < cur - 0.03) ?? ZOOM_STEPS[0];
+    setFitWidth(false);
+    setPreviewZoom(next);
+  };
+
+  const handleToggleFit = () => {
+    if (fitWidth) {
+      setFitWidth(false);
+      setPreviewZoom(1.0);
+    } else {
+      setFitWidth(true);
+    }
+  };
+
+  const handlePreviewWheel = (e: WheelEvent<HTMLDivElement>) => {
+    if (!e.ctrlKey || !previewData) return;
+    e.preventDefault();
+    if (e.deltaY < 0) {
+      handleZoomIn();
+    } else {
+      handleZoomOut();
     }
   };
 
@@ -283,9 +332,7 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
         <p className="text-xs text-[#475569] dark:text-[#94B4BC] mt-1">{t.epDesc}</p>
       </div>
 
-      {/* Print-Driver 2-Column Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Left: Driver Controls */}
         <section className="lg:col-span-6 rounded-2xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-white dark:bg-[#111A1E] p-4 shadow-xs space-y-3.5">
           <DropZoneInput
             label={t.epLblSource}
@@ -315,13 +362,12 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
             recentLabel={t.recentPathsTitle}
           />
 
-          {/* Paper Size / Custom Saved Layout */}
           <div className="space-y-1.5 text-xs">
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-[#475569] dark:text-[#94B4BC]">
                 {t.epLblPaper}
               </span>
-              <span className="text-[11px] font-mono text-[#0F766E] dark:text-[#85D1DB]">
+              <span className="text-[11px] font-mono text-brand-ink dark:text-brand-primary">
                 {activeDimensionsMm}
               </span>
             </div>
@@ -329,7 +375,7 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
               <select
                 value={options.paper_id}
                 onChange={(e) => handleSelectPaper(e.target.value)}
-                className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] font-medium focus:outline-none focus:ring-2 focus:ring-[#85D1DB]"
+                className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] font-medium focus:outline-none focus:ring-2 focus:ring-brand-primary"
               >
                 <optgroup label={t.epOptGroupStandard}>
                   {standardPapers.map((p) => (
@@ -373,7 +419,7 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
                     },
                   })
                 }
-                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold bg-[#B3EBF2]/75 dark:bg-[#173138] text-[#0F172A] dark:text-[#85D1DB] hover:bg-[#B3EBF2]"
+                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold bg-brand-soft/75 dark:bg-[#173138] text-[#0F172A] dark:text-brand-primary hover:bg-brand-soft"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>{t.epBtnAddLayout.replace(/^\+\s*/, "")}</span>
@@ -390,7 +436,7 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
                         layout: { ...selectedCustomLayout },
                       })
                     }
-                    className="p-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#B3EBF2]/50 dark:hover:bg-[#1D343C]"
+                    className="p-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-brand-soft/50 dark:hover:bg-[#1D343C]"
                   >
                     <Pencil className="w-3.5 h-3.5" />
                   </button>
@@ -411,7 +457,6 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
             </div>
           </div>
 
-          {/* Orientation + Scaling */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div className="space-y-1.5">
               <span className="font-semibold text-[#475569] dark:text-[#94B4BC]">
@@ -425,7 +470,7 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
                     onClick={() => setOptions({ ...options, orientation: ori })}
                     className={`py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                       options.orientation === ori
-                        ? "bg-[#B3EBF2] text-[#0F172A] dark:bg-[#163038] dark:text-[#85D1DB]"
+                        ? "bg-brand-soft text-[#0F172A] dark:bg-brand-dark-soft dark:text-brand-primary"
                         : "text-[#475569] dark:text-[#94B4BC]"
                     }`}
                   >
@@ -475,7 +520,6 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
             </label>
           )}
 
-          {/* Margin + Options */}
           <div className="space-y-2 text-xs">
             <label className="block space-y-1">
               <span className="font-semibold text-[#475569] dark:text-[#94B4BC]">
@@ -530,7 +574,7 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
                   type="checkbox"
                   checked={options.center_h}
                   onChange={(e) => setOptions({ ...options, center_h: e.target.checked })}
-                  className="rounded accent-[#0F766E]"
+                  className="rounded accent-brand-ink"
                 />
                 <span>{t.epOptCenterH}</span>
               </label>
@@ -539,7 +583,7 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
                   type="checkbox"
                   checked={options.center_v}
                   onChange={(e) => setOptions({ ...options, center_v: e.target.checked })}
-                  className="rounded accent-[#0F766E]"
+                  className="rounded accent-brand-ink"
                 />
                 <span>{t.epOptCenterV}</span>
               </label>
@@ -548,14 +592,13 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
                   type="checkbox"
                   checked={options.gridlines}
                   onChange={(e) => setOptions({ ...options, gridlines: e.target.checked })}
-                  className="rounded accent-[#0F766E]"
+                  className="rounded accent-brand-ink"
                 />
                 <span>{t.epOptGridlines}</span>
               </label>
             </div>
           </div>
 
-          {/* Sheet Selector */}
           <div className="space-y-2 text-xs">
             <span className="font-semibold text-[#475569] dark:text-[#94B4BC]">
               {t.epLblSheets}
@@ -574,7 +617,7 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
                   onClick={() => setOptions({ ...options, sheet_mode: mode })}
                   className={`py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                     options.sheet_mode === mode
-                      ? "bg-[#B3EBF2] text-[#0F172A] dark:bg-[#163038] dark:text-[#85D1DB]"
+                      ? "bg-brand-soft text-[#0F172A] dark:bg-brand-dark-soft dark:text-brand-primary"
                       : "text-[#475569] dark:text-[#94B4BC]"
                   }`}
                 >
@@ -594,7 +637,7 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
                       onClick={() => toggleSheet(sh)}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
                         picked
-                          ? "bg-[#B3EBF2] border-[#85D1DB] text-[#0F172A] dark:bg-[#163038] dark:border-[#85D1DB]/50 dark:text-[#85D1DB]"
+                          ? "bg-brand-soft border-brand-primary text-[#0F172A] dark:bg-brand-dark-soft dark:border-brand-primary/50 dark:text-brand-primary"
                           : "bg-white dark:bg-[#111A1E] border-[#E2E8F0] dark:border-[#1E2D33] text-[#475569] dark:text-[#94B4BC]"
                       }`}
                     >
@@ -606,13 +649,12 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
             )}
           </div>
 
-          {/* Action Bar */}
           <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#1E2D33] flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
               disabled={!outputDir.trim()}
               onClick={() => backendCall("fs.open_path", { path: outputDir }).catch(() => {})}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-[#C9FDF2]/40 dark:hover:bg-[#192A30] disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] hover:bg-brand-tint/40 dark:hover:bg-[#192A30] disabled:opacity-40"
             >
               <FolderOpen className="w-3.5 h-3.5" />
               <span>{t.btnOpenFolder}</span>
@@ -622,8 +664,8 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
               <button
                 type="button"
                 disabled={running || previewLoading}
-                onClick={() => void fetchPreview(0, previewZoom)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#B3EBF2]/70 dark:bg-[#173138] text-[#0F172A] dark:text-[#85D1DB] hover:bg-[#B3EBF2] dark:hover:bg-[#1E404A]"
+                onClick={() => void fetchPreview(0)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-soft/70 dark:bg-[#173138] text-[#0F172A] dark:text-brand-primary hover:bg-brand-soft dark:hover:bg-[#1E404A]"
               >
                 <Eye className="w-3.5 h-3.5" />
                 <span>{t.epBtnPreview}</span>
@@ -633,7 +675,7 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
                 type="button"
                 disabled={running}
                 onClick={() => void handleConvert()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#85D1DB] text-[#0F172A] hover:brightness-95 disabled:opacity-50 transition-all duration-200 ease-out dark:shadow-[0_0_16px_rgba(133,209,219,0.22)]"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-brand-primary text-[#0F172A] hover:brightness-95 disabled:opacity-50 transition-all duration-200 ease-out dark:shadow-[0_0_16px_rgba(133,209,219,0.22)]"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
                 <span>{t.epBtnConvert}</span>
@@ -642,11 +684,10 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
           </div>
         </section>
 
-        {/* Right: Live Print Preview Pane */}
         <section className="lg:col-span-6 rounded-2xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-white dark:bg-[#111A1E] shadow-xs overflow-hidden flex flex-col min-h-[540px]">
           <div className="px-4 py-3 border-b border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC]/80 dark:bg-[#142025] flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <FileOutput className="w-4 h-4 text-[#0F766E] dark:text-[#85D1DB] shrink-0" />
+              <FileOutput className="w-4 h-4 text-brand-ink dark:text-brand-primary shrink-0" />
               <span className="text-xs font-bold text-[#0F172A] dark:text-[#F1F8FA] truncate">
                 {t.epPreviewTitle}
               </span>
@@ -659,8 +700,8 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
               <button
                 type="button"
                 disabled={!previewData || previewPage <= 0 || previewLoading}
-                onClick={() => void fetchPreview(Math.max(0, previewPage - 1), previewZoom)}
-                className="p-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E2D33] disabled:opacity-40 hover:bg-[#C9FDF2]/40"
+                onClick={() => void fetchPreview(Math.max(0, previewPage - 1))}
+                className="p-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E2D33] disabled:opacity-40 hover:bg-brand-tint/40"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
@@ -674,11 +715,10 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
                 }
                 onClick={() =>
                   void fetchPreview(
-                    Math.min((previewData?.page_count || 1) - 1, previewPage + 1),
-                    previewZoom
+                    Math.min((previewData?.page_count || 1) - 1, previewPage + 1)
                   )
                 }
-                className="p-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E2D33] disabled:opacity-40 hover:bg-[#C9FDF2]/40"
+                className="p-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E2D33] disabled:opacity-40 hover:bg-brand-tint/40"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
@@ -687,28 +727,26 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
 
               <button
                 type="button"
-                disabled={previewLoading || previewZoom <= 0.6}
-                onClick={() => {
-                  const nextZ = Math.max(0.6, Number((previewZoom - 0.15).toFixed(2)));
-                  setPreviewZoom(nextZ);
-                  if (previewData) void fetchPreview(previewPage, nextZ);
-                }}
-                className="p-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E2D33] disabled:opacity-40 hover:bg-[#C9FDF2]/40"
+                disabled={!previewData || (!fitWidth && previewZoom <= 0.4)}
+                onClick={handleZoomOut}
+                className="p-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E2D33] disabled:opacity-40 hover:bg-brand-tint/40"
               >
                 <ZoomOut className="w-3.5 h-3.5" />
               </button>
-              <span className="font-mono text-[11px] w-10 text-center">
-                {Math.round(previewZoom * 100)}%
-              </span>
               <button
                 type="button"
-                disabled={previewLoading || previewZoom >= 2.2}
-                onClick={() => {
-                  const nextZ = Math.min(2.2, Number((previewZoom + 0.15).toFixed(2)));
-                  setPreviewZoom(nextZ);
-                  if (previewData) void fetchPreview(previewPage, nextZ);
-                }}
-                className="p-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E2D33] disabled:opacity-40 hover:bg-[#C9FDF2]/40"
+                disabled={!previewData}
+                onClick={handleToggleFit}
+                title={fitWidth ? "100%" : t.epZoomFit}
+                className="px-1.5 py-0.5 rounded-md font-mono text-[11px] min-w-[54px] text-center hover:bg-brand-tint/40 disabled:opacity-40"
+              >
+                {fitWidth ? t.epZoomFit : `${Math.round(previewZoom * 100)}%`}
+              </button>
+              <button
+                type="button"
+                disabled={!previewData || (!fitWidth && previewZoom >= 3.0)}
+                onClick={handleZoomIn}
+                className="p-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E2D33] disabled:opacity-40 hover:bg-brand-tint/40"
               >
                 <ZoomIn className="w-3.5 h-3.5" />
               </button>
@@ -716,32 +754,50 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
               <button
                 type="button"
                 disabled={previewLoading || !excelSource.trim()}
-                onClick={() => void fetchPreview(previewPage, previewZoom)}
-                className="p-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E2D33] disabled:opacity-40 hover:bg-[#C9FDF2]/40"
+                onClick={() => void fetchPreview(previewPage)}
+                className="p-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E2D33] disabled:opacity-40 hover:bg-brand-tint/40"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${previewLoading ? "animate-spin" : ""}`} />
               </button>
             </div>
           </div>
 
-          <div className="flex-1 bg-[#E2E8F0]/55 dark:bg-[#0B1114] p-4 overflow-auto flex items-center justify-center relative min-h-[470px]">
+          <div
+            ref={previewBoxRef}
+            onWheel={handlePreviewWheel}
+            className="flex-1 bg-[#E2E8F0]/55 dark:bg-[#0B1114] overflow-auto relative min-h-[470px] max-h-[680px]"
+          >
             {previewLoading && (
               <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-white/60 dark:bg-black/50 backdrop-blur-xs text-xs font-medium">
-                <Loader2 className="w-6 h-6 animate-spin text-[#0F766E] dark:text-[#85D1DB]" />
+                <Loader2 className="w-6 h-6 animate-spin text-brand-ink dark:text-brand-primary" />
                 <span>{t.epPreviewLoading}</span>
               </div>
             )}
 
             {previewError ? (
-              <div className="max-w-sm px-4 py-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-200 text-center">
-                {previewError}
+              <div className="min-h-full p-4 flex items-center justify-center">
+                <div className="max-w-sm px-4 py-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-200 text-center">
+                  {previewError}
+                </div>
               </div>
             ) : previewData ? (
-              <div className="flex flex-col items-center gap-2">
+              <div
+                className={`${
+                  fitWidth ? "w-full" : "min-w-full w-max"
+                } min-h-full p-4 flex flex-col items-center justify-center gap-2`}
+              >
                 <img
+                  ref={previewImgRef}
                   src={previewData.image_data_url}
                   alt={previewData.file_name}
-                  className="max-w-full rounded-lg shadow-xl border border-[#CBD5E1] dark:border-[#1E2D33] bg-white"
+                  style={
+                    fitWidth
+                      ? undefined
+                      : { width: `${Math.round(basePageWidthPx * previewZoom)}px` }
+                  }
+                  className={`${
+                    fitWidth ? "w-full max-w-full" : "max-w-none"
+                  } h-auto rounded-lg shadow-xl border border-[#CBD5E1] dark:border-[#1E2D33] bg-white`}
                 />
                 <span className="text-[11px] font-mono text-[#475569] dark:text-[#94B4BC]">
                   {previewData.file_name} · {previewData.page_width_mm} ×{" "}
@@ -749,16 +805,17 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
                 </span>
               </div>
             ) : (
-              <div className="max-w-xs text-center text-xs text-[#475569] dark:text-[#94B4BC] space-y-2">
-                <Eye className="w-8 h-8 mx-auto opacity-45" />
-                <p>{t.epPreviewEmpty}</p>
+              <div className="min-h-full p-4 flex items-center justify-center">
+                <div className="max-w-xs text-center text-xs text-[#475569] dark:text-[#94B4BC] space-y-2">
+                  <Eye className="w-8 h-8 mx-auto opacity-45" />
+                  <p>{t.epPreviewEmpty}</p>
+                </div>
               </div>
             )}
           </div>
         </section>
       </div>
 
-      {/* Collapsible Process Log */}
       <AccordionCard
         title={t.logTitle}
         icon={<Terminal className="w-4 h-4" />}
@@ -782,7 +839,7 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
                   ? "bg-[#B6F2D1] text-[#064E3B] border-[#86E3B4]"
                   : status.kind === "error"
                   ? "bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-200 border-rose-200 dark:border-rose-800"
-                  : "bg-[#C9FDF2]/45 dark:bg-[#162B31] text-[#0F172A] dark:text-[#85D1DB] border-[#85D1DB]/40"
+                  : "bg-brand-tint/45 dark:bg-[#162B31] text-[#0F172A] dark:text-brand-primary border-brand-primary/40"
               }`}
             >
               {status.text}
@@ -792,7 +849,7 @@ export function ExcelToPdfView({ t }: ExcelToPdfViewProps) {
           {running && (
             <div className="h-2 rounded-full bg-[#E2E8F0] dark:bg-[#1E2D33] overflow-hidden">
               <div
-                className="h-full bg-[#85D1DB] transition-all duration-200"
+                className="h-full bg-brand-primary transition-all duration-200"
                 style={{ width: `${progress}%` }}
               />
             </div>

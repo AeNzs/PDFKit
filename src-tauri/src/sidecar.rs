@@ -70,61 +70,72 @@ impl SidecarState {
         None
     }
 
-    fn spawn_child(&self, app: AppHandle) -> Result<SidecarInner, String> {
-        let exe_dir = std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(|d| d.to_path_buf()));
+    fn find_bundled_sidecar(exe_dir: Option<&PathBuf>) -> Option<Command> {
+        let dir = exe_dir?;
+        for name in [
+            "pdfkit-backend-x86_64-pc-windows-msvc.exe",
+            "pdfkit-backend.exe",
+            "binaries/pdfkit-backend-x86_64-pc-windows-msvc.exe",
+        ] {
+            let candidate = dir.join(name);
+            if candidate.is_file() {
+                return Some(Command::new(candidate));
+            }
+        }
+        None
+    }
 
-        let mut cmd_opt: Option<Command> = None;
+    fn find_python_sidecar() -> Option<Command> {
+        let root = Self::find_project_root()?;
+        let script = root.join("backend").join("sidecar_server.py");
+        if !script.is_file() {
+            return None;
+        }
 
-        // 1. Check for bundled PyInstaller sidecar executable next to Tauri binary
-        if let Some(dir) = &exe_dir {
-            for name in [
-                "pdfkit-backend-x86_64-pc-windows-msvc.exe",
-                "pdfkit-backend.exe",
-                "binaries/pdfkit-backend-x86_64-pc-windows-msvc.exe",
+        let mut python_exe: Option<PathBuf> = std::env::var_os("PDFKIT_PYTHON")
+            .map(PathBuf::from)
+            .filter(|p| p.is_file());
+
+        if python_exe.is_none() {
+            for cand in [
+                root.join(".venv").join("Scripts").join("python.exe"),
+                PathBuf::from(
+                    r"C:\Users\User\.gemini\antigravity\scratch\pdf_tool_build_venv\Scripts\python.exe",
+                ),
             ] {
-                let candidate = dir.join(name);
-                if candidate.is_file() {
-                    cmd_opt = Some(Command::new(candidate));
+                if cand.is_file() {
+                    python_exe = Some(cand);
                     break;
                 }
             }
         }
 
-        // 2. Fallback to Python interpreter running backend/sidecar_server.py
-        if cmd_opt.is_none() {
-            let root = Self::find_project_root()
-                .ok_or_else(|| "Cannot locate backend/sidecar_server.py or bundled sidecar.".to_string())?;
-            let script = root.join("backend").join("sidecar_server.py");
+        let mut cmd = match python_exe {
+            Some(p) => Command::new(p),
+            None => Command::new("python"),
+        };
+        cmd.arg("-u").arg(script).current_dir(root);
+        cmd.env("PYTHONIOENCODING", "utf-8");
+        cmd.env("PYTHONUTF8", "1");
+        Some(cmd)
+    }
 
-            let mut python_exe: Option<PathBuf> = std::env::var_os("PDFKIT_PYTHON")
-                .map(PathBuf::from)
-                .filter(|p| p.is_file());
+    fn spawn_child(&self, app: AppHandle) -> Result<SidecarInner, String> {
+        let exe_dir = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.to_path_buf()));
 
-            if python_exe.is_none() {
-                for cand in [
-                    root.join(".venv").join("Scripts").join("python.exe"),
-                    PathBuf::from(r"C:\Users\User\.gemini\antigravity\scratch\pdf_tool_build_venv\Scripts\python.exe"),
-                ] {
-                    if cand.is_file() {
-                        python_exe = Some(cand);
-                        break;
-                    }
-                }
-            }
+        #[cfg(debug_assertions)]
+        let cmd_opt = Self::find_python_sidecar()
+            .or_else(|| Self::find_bundled_sidecar(exe_dir.as_ref()));
 
-            let mut cmd = match python_exe {
-                Some(p) => Command::new(p),
-                None => Command::new("python"),
-            };
-            cmd.arg("-u").arg(script).current_dir(root);
-            cmd.env("PYTHONIOENCODING", "utf-8");
-            cmd.env("PYTHONUTF8", "1");
-            cmd_opt = Some(cmd);
-        }
+        #[cfg(not(debug_assertions))]
+        let cmd_opt = Self::find_bundled_sidecar(exe_dir.as_ref())
+            .or_else(Self::find_python_sidecar);
 
-        let mut cmd = cmd_opt.expect("Command must be initialized");
+        let mut cmd = cmd_opt.ok_or_else(|| {
+            "Cannot locate backend/sidecar_server.py or bundled sidecar.".to_string()
+        })?;
         cmd.stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit());
