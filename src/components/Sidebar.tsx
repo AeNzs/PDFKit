@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
+import { ChevronDown, Download, PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
 import { ACCENT_PRESETS } from "../lib/appPrefs";
-import type { UiDictionary } from "../lib/i18n";
+import { fmt, type UiDictionary } from "../lib/i18n";
 import { NAV_GROUPS, NAV_TOOLS } from "../lib/navigation";
 import type {
   AccentThemeId,
@@ -23,6 +23,9 @@ interface SidebarProps {
   accent: AccentThemeId;
   aiSettings: AiSettings;
   onOpenSettings: (tab?: SettingsTabId) => void;
+  readyUpdateVersion?: string | null;
+  downloadingUpdatePct?: number | null;
+  onClickReadyUpdate?: () => void;
 }
 
 export function Sidebar({
@@ -36,6 +39,9 @@ export function Sidebar({
   accent,
   aiSettings,
   onOpenSettings,
+  readyUpdateVersion,
+  downloadingUpdatePct,
+  onClickReadyUpdate,
 }: SidebarProps) {
   const [expandedGroups, setExpandedGroups] = useState<Record<NavGroupId, boolean>>({
     pdf_tools: true,
@@ -176,12 +182,31 @@ export function Sidebar({
       </nav>
 
       <div className="p-3 border-t border-[#E2E8F0] dark:border-[#1E2D33] space-y-2">
+        {readyUpdateVersion && onClickReadyUpdate && (
+          <button
+            type="button"
+            onClick={onClickReadyUpdate}
+            title={fmt(t.updateSidebarReady, { version: readyUpdateVersion })}
+            aria-label={fmt(t.updateSidebarReady, { version: readyUpdateVersion })}
+            className={`w-full rounded-xl text-xs font-bold transition-all duration-200 flex items-center gap-1.5 bg-[#B6F2D1] text-[#064E3B] dark:bg-[#10382C] dark:text-[#B6F2D1] hover:brightness-95 border border-[#86E3B4] dark:border-[#1D6B52] ${
+              collapsed ? "justify-center p-2 w-9 h-9 mx-auto" : "px-2.5 py-2 justify-center"
+            }`}
+          >
+            <Download className="w-3.5 h-3.5 shrink-0" />
+            {!collapsed && (
+              <span className="truncate">
+                {fmt(t.updateSidebarReady, { version: readyUpdateVersion })}
+              </span>
+            )}
+          </button>
+        )}
+
         <button
           type="button"
           onClick={() => onOpenSettings("appearance")}
           title={t.navSettings}
           aria-label={t.navSettings}
-          className={`w-full rounded-xl text-xs font-semibold border transition-all duration-200 flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary bg-[#F8FAFC] dark:bg-[#142025] border-[#E2E8F0] dark:border-[#1E2D33] text-[#0F172A] dark:text-[#F1F8FA] hover:border-brand-primary hover:bg-brand-tint/35 dark:hover:bg-brand-dark-soft ${
+          className={`relative w-full rounded-xl text-xs font-semibold border transition-all duration-200 flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary bg-[#F8FAFC] dark:bg-[#142025] border-[#E2E8F0] dark:border-[#1E2D33] text-[#0F172A] dark:text-[#F1F8FA] hover:border-brand-primary hover:bg-brand-tint/35 dark:hover:bg-brand-dark-soft ${
             collapsed ? "justify-center p-2 w-9 h-9 mx-auto" : "px-2.5 py-2 justify-between"
           }`}
         >
@@ -191,6 +216,12 @@ export function Sidebar({
           </span>
           {!collapsed && (
             <span className="flex items-center gap-1.5 shrink-0">
+              {downloadingUpdatePct != null && (
+                <span
+                  aria-hidden="true"
+                  className="w-2 h-2 rounded-full bg-brand-primary animate-pulse"
+                />
+              )}
               <span
                 className="w-2.5 h-2.5 rounded-full border border-black/15"
                 style={{ backgroundColor: accentSwatch }}
@@ -201,6 +232,12 @@ export function Sidebar({
                 }`}
               />
             </span>
+          )}
+          {collapsed && downloadingUpdatePct != null && (
+            <span
+              aria-hidden="true"
+              className="absolute top-1 right-1 w-2 h-2 rounded-full bg-brand-primary animate-pulse"
+            />
           )}
         </button>
 

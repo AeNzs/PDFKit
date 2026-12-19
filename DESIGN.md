@@ -1,6 +1,6 @@
 # DESIGN.md: Waresuite (仓套件)
 
-> Design direction and visual system for **Waresuite / 仓套件** (`v1.2.4`).
+> Design direction and visual system for **Waresuite / 仓套件** (`v1.2.5`).
 > Tauri v2 + React 19 + TypeScript + Vite + Tailwind CSS + Python Sidecar.
 
 ---

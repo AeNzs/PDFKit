@@ -70,6 +70,7 @@ export interface AppPreferences {
   openTabs: OpenableToolId[];
   activeTab: ToolId;
   pinnedTools: OpenableToolId[];
+  autoDownloadUpdate: boolean;
 }
 
 export const DEFAULT_APP_PREFS: AppPreferences = {
@@ -82,6 +83,7 @@ export const DEFAULT_APP_PREFS: AppPreferences = {
   openTabs: ["pdf_sign"],
   activeTab: "pdf_sign",
   pinnedTools: [],
+  autoDownloadUpdate: true,
 };
 
 function isValidOpenableTool(val: unknown): val is OpenableToolId {
@@ -124,6 +126,11 @@ export function loadAppPrefs(): AppPreferences {
       ? Array.from(new Set(parsed.pinnedTools.filter(isValidOpenableTool)))
       : DEFAULT_APP_PREFS.pinnedTools;
 
+    const autoDownloadUpdate =
+      typeof parsed.autoDownloadUpdate === "boolean"
+        ? parsed.autoDownloadUpdate
+        : DEFAULT_APP_PREFS.autoDownloadUpdate;
+
     let activeTab: ToolId = DEFAULT_APP_PREFS.activeTab;
     if (parsed.activeTab === "home") {
       activeTab = "home";
@@ -148,6 +155,7 @@ export function loadAppPrefs(): AppPreferences {
       openTabs,
       activeTab,
       pinnedTools,
+      autoDownloadUpdate,
     };
   } catch {
     return DEFAULT_APP_PREFS;

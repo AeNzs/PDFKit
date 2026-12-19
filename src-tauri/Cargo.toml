@@ -1,6 +1,6 @@
 [package]
 name = "pdfkit"
-version = "1.2.4"
+version = "1.2.5"
 description = "Waresuite (仓套件)"
 authors = ["许开能 (AeNzs)"]
 edition = "2021"

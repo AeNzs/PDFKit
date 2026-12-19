@@ -544,7 +544,7 @@ def format_contract_rows(
     mode: str = "offline",
     api_key: Optional[str] = None,
     model: Optional[str] = None,
-    batch_size: int = 25,
+    batch_size: int = 45,
     log: LogCallback = None,
     progress: ProgressCallback = None,
 ) -> Dict[str, Any]:
@@ -582,7 +582,7 @@ def format_contract_rows(
     if not use_key:
         raise ValueError("Google AI Studio API Key is not configured.")
 
-    safe_batch = max(1, min(50, int(batch_size or 25)))
+    safe_batch = max(1, min(60, int(batch_size or 45)))
     formatted_by_idx: Dict[int, Dict[str, str]] = {}
 
     if log:
@@ -599,7 +599,9 @@ def format_contract_rows(
             }
             for i in range(start, end)
         ]
-        ai_items = format_batch_with_gemini(batch_payload, api_key=use_key, model=use_model)
+        ai_items = format_batch_with_gemini(
+            batch_payload, api_key=use_key, model=use_model, log=log
+        )
         for item in ai_items:
             try:
                 item_idx = int(item.get("idx"))

@@ -13,6 +13,8 @@ interface UpdateModalProps {
   repo?: string;
   nativeUpdate?: Update | null;
   release: ReleaseInfo | null;
+  updateReady?: boolean;
+  onInstallReady?: () => Promise<void>;
   onClose: () => void;
 }
 
@@ -23,6 +25,8 @@ export function UpdateModal({
   repo,
   nativeUpdate,
   release,
+  updateReady = false,
+  onInstallReady,
   onClose,
 }: UpdateModalProps) {
   const [downloading, setDownloading] = useState(false);
@@ -74,6 +78,15 @@ export function UpdateModal({
     setErrMsg("");
     setProgress({ cur: 0, total: 0 });
     try {
+      if (nativeUpdate && updateReady) {
+        if (onInstallReady) {
+          await onInstallReady();
+        } else {
+          await nativeUpdate.install();
+          await relaunch();
+        }
+        return;
+      }
       if (nativeUpdate) {
         let downloaded = 0;
         let total = 0;
@@ -140,6 +153,12 @@ export function UpdateModal({
           </span>
         </div>
 
+        {updateReady && !downloading && (
+          <div className="p-2.5 rounded-xl bg-[#B6F2D1]/45 dark:bg-[#10382C] border border-[#86E3B4]/70 dark:border-[#1D6B52] text-xs font-medium text-[#064E3B] dark:text-[#B6F2D1]">
+            {t.updateReadyDesc}
+          </div>
+        )}
+
         <div className="space-y-1">
           <div className="text-xs font-semibold text-[#475569] dark:text-[#94B4BC]">
             {t.updateNotes}
@@ -202,7 +221,13 @@ export function UpdateModal({
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-brand-primary text-[#0F172A] hover:brightness-95 disabled:opacity-40"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>{t.updateBtnNow}</span>
+              <span>
+                {updateReady
+                  ? downloading
+                    ? t.updateInstalling
+                    : t.updateBtnYesInstall
+                  : t.updateBtnNow}
+              </span>
             </button>
           </div>
         </div>

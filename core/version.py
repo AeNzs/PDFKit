@@ -6,7 +6,7 @@ import re
 from typing import Tuple
 
 APP_NAME = "Waresuite"
-APP_VERSION = "1.2.4"
+APP_VERSION = "1.2.5"
 GITHUB_REPO = "AeNzs/PDFKit"
 INSTALLER_ASSET_HINT = "setup.exe"
 

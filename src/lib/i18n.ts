@@ -533,6 +533,14 @@ export interface UiDictionary {
   updateBtnLater: string;
   updateBtnOpenPage: string;
   updateBtnNow: string;
+  updateReadyTitle: string;
+  updateReadyDesc: string;
+  updateBtnYesInstall: string;
+  updateInstalling: string;
+  updateDownloadingBg: string;
+  updateSidebarReady: string;
+  updateAutoDownloadLabel: string;
+  updateAutoDownloadHint: string;
   updateUpToDate: string;
   updateNoRelease: string;
 
@@ -1120,6 +1128,14 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     updateBtnLater: "Nanti",
     updateBtnOpenPage: "Buka Halaman Rilis",
     updateBtnNow: "Update Sekarang",
+    updateReadyTitle: "Update {version} siap dipasang",
+    updateReadyDesc: "Paket pembaruan sudah diunduh di latar belakang. Pasang & mulai ulang sekarang?",
+    updateBtnYesInstall: "Ya, Install",
+    updateInstalling: "Memasang pembaruan...",
+    updateDownloadingBg: "Mengunduh {version} ({pct}%)...",
+    updateSidebarReady: "Install {version}",
+    updateAutoDownloadLabel: "Unduh update otomatis di latar belakang",
+    updateAutoDownloadHint: "Paket update diunduh diam-diam; Anda tinggal klik Ya untuk memasang.",
     updateUpToDate: "Aplikasi sudah menggunakan versi terbaru (v{version}).",
     updateNoRelease: "Belum ada rilis yang dipublikasikan di GitHub.",
 
@@ -1702,6 +1718,14 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     updateBtnLater: "稍后",
     updateBtnOpenPage: "打开发布页",
     updateBtnNow: "立即更新",
+    updateReadyTitle: "更新 {version} 已下载就绪",
+    updateReadyDesc: "更新包已在后台下载完成，是否立即安装并重启应用？",
+    updateBtnYesInstall: "立即安装",
+    updateInstalling: "正在安装更新...",
+    updateDownloadingBg: "后台下载 {version} ({pct}%)...",
+    updateSidebarReady: "安装 {version}",
+    updateAutoDownloadLabel: "后台自动下载更新",
+    updateAutoDownloadHint: "发现新版本时自动静默下载，下载完成后一键确认安装。",
     updateUpToDate: "当前已是最新版本 (v{version})。",
     updateNoRelease: "GitHub 尚未发布正式版本。",
 
@@ -2284,6 +2308,14 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     updateBtnLater: "Later",
     updateBtnOpenPage: "Open Release Page",
     updateBtnNow: "Update Now",
+    updateReadyTitle: "Update {version} is ready to install",
+    updateReadyDesc: "Downloaded in the background. Install and restart now?",
+    updateBtnYesInstall: "Yes, Install",
+    updateInstalling: "Installing update...",
+    updateDownloadingBg: "Downloading {version} ({pct}%)...",
+    updateSidebarReady: "Install {version}",
+    updateAutoDownloadLabel: "Auto-download updates in background",
+    updateAutoDownloadHint: "Downloads new releases silently so you only click Yes to install.",
     updateUpToDate: "You are already on the latest version (v{version}).",
     updateNoRelease: "No release has been published on GitHub yet.",
 

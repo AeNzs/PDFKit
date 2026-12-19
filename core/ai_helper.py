@@ -5,11 +5,12 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from core.updater import _build_ssl_context
 
@@ -247,6 +248,27 @@ def _extract_interaction_text(data: Dict[str, Any]) -> str:
     return "\n".join(t for t in texts if t).strip()
 
 
+_RETRYABLE_HTTP_CODES = {429, 500, 502, 503, 504}
+_DEFAULT_RETRY_DELAYS: Tuple[float, ...] = (2.0, 5.0, 10.0)
+
+
+def _resolve_retry_delay(
+    attempt: int,
+    retry_delays: Tuple[float, ...],
+    retry_after_header: Optional[str] = None,
+) -> float:
+    if retry_after_header:
+        try:
+            parsed = float(str(retry_after_header).strip())
+            if parsed > 0:
+                return max(1.0, min(30.0, parsed))
+        except (TypeError, ValueError):
+            pass
+    if not retry_delays:
+        return 2.0
+    return retry_delays[min(attempt, len(retry_delays) - 1)]
+
+
 def _parse_http_error(exc: urllib.error.HTTPError) -> str:
     raw = ""
     try:
@@ -272,6 +294,9 @@ def _call_gemini_interactions(
     system_instruction: Optional[str] = None,
     response_schema: Optional[Dict[str, Any]] = None,
     timeout: int = 90,
+    max_retries: int = 3,
+    retry_delays: Tuple[float, ...] = _DEFAULT_RETRY_DELAYS,
+    log: Optional[Callable[[str], None]] = None,
 ) -> str:
     clean_key = (api_key or "").strip()
     clean_model = (model or DEFAULT_AI_MODEL).strip()
@@ -292,27 +317,52 @@ def _call_gemini_interactions(
             "schema": response_schema,
         }
 
-    req = urllib.request.Request(
-        GEMINI_INTERACTIONS_URL,
-        data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
-        method="POST",
-        headers={
-            "Content-Type": "application/json",
-            "x-goog-api-key": clean_key,
-            "User-Agent": "Waresuite/1.2.4",
-        },
-    )
-
+    encoded_body = json.dumps(body, ensure_ascii=False).encode("utf-8")
     ssl_ctx = _build_ssl_context()
-    try:
-        with urllib.request.urlopen(req, timeout=timeout, context=ssl_ctx) as resp:
-            raw = resp.read().decode("utf-8", errors="replace")
-    except urllib.error.HTTPError as exc:
-        if exc.code == 429:
-            _record_usage({}, rate_limited=True)
-        raise RuntimeError(_parse_http_error(exc)) from exc
-    except urllib.error.URLError as exc:
-        raise RuntimeError(f"Network error contacting Google AI Studio: {exc.reason}") from exc
+    retries = max(0, int(max_retries))
+    raw = ""
+
+    for attempt in range(retries + 1):
+        req = urllib.request.Request(
+            GEMINI_INTERACTIONS_URL,
+            data=encoded_body,
+            method="POST",
+            headers={
+                "Content-Type": "application/json",
+                "x-goog-api-key": clean_key,
+                "User-Agent": "Waresuite/1.2.5",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout, context=ssl_ctx) as resp:
+                raw = resp.read().decode("utf-8", errors="replace")
+            break
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429:
+                _record_usage({}, rate_limited=True)
+            if exc.code in _RETRYABLE_HTTP_CODES and attempt < retries:
+                retry_after = exc.headers.get("Retry-After") if exc.headers else None
+                delay = _resolve_retry_delay(attempt, retry_delays, retry_after)
+                if log:
+                    log(
+                        f"[AI Retry {attempt + 1}/{retries}] HTTP {exc.code} ({clean_model}) "
+                        f"- mencoba lagi dalam {delay:.0f} detik..."
+                    )
+                time.sleep(delay)
+                continue
+            raise RuntimeError(_parse_http_error(exc)) from exc
+        except (urllib.error.URLError, TimeoutError) as exc:
+            if attempt < retries:
+                delay = _resolve_retry_delay(attempt, retry_delays)
+                if log:
+                    log(
+                        f"[AI Retry {attempt + 1}/{retries}] Gangguan koneksi/timeout ({clean_model}) "
+                        f"- mencoba lagi dalam {delay:.0f} detik..."
+                    )
+                time.sleep(delay)
+                continue
+            reason = getattr(exc, "reason", exc)
+            raise RuntimeError(f"Network error contacting Google AI Studio: {reason}") from exc
 
     data = json.loads(raw)
     _record_usage(data, rate_limited=False)
@@ -380,7 +430,7 @@ def refresh_ai_models(api_key: Optional[str] = None) -> Dict[str, Any]:
         method="GET",
         headers={
             "x-goog-api-key": use_key,
-            "User-Agent": "Waresuite/1.2.4",
+            "User-Agent": "Waresuite/1.2.5",
         },
     )
     ssl_ctx = _build_ssl_context()
@@ -457,6 +507,8 @@ def test_ai_connection(api_key: Optional[str] = None, model: Optional[str] = Non
         model=use_model,
         input_text="Reply with OK only.",
         timeout=25,
+        max_retries=1,
+        retry_delays=(2.0,),
     )
     return {
         "ok": True,
@@ -509,6 +561,8 @@ def format_batch_with_gemini(
     items: List[Dict[str, Any]],
     api_key: str,
     model: str,
+    log: Optional[Callable[[str], None]] = None,
+    max_retries: int = 3,
 ) -> List[Dict[str, Any]]:
     """Send a batch of item rows (`idx`, `nama_barang`, `spek_barang`, `satuan`) to Gemini Interactions API."""
     if not items:
@@ -521,7 +575,9 @@ def format_batch_with_gemini(
         input_text=f"Process these contract/PO rows:\n{payload_text}",
         system_instruction=CONTRACT_AI_FORMATTING_PROMPT,
         response_schema=_BATCH_RESPONSE_SCHEMA,
-        timeout=120,
+        timeout=150,
+        max_retries=max_retries,
+        log=log,
     )
     cleaned_json = _strip_json_fences(raw_reply)
     parsed = json.loads(cleaned_json)

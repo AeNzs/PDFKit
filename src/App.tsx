@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
+import { Download, X } from "lucide-react";
 import { SettingsModal } from "./components/SettingsModal";
 import { Sidebar } from "./components/Sidebar";
 import { TabBar } from "./components/TabBar";
@@ -77,6 +79,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<ToolId>(initialPrefs.activeTab);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(initialPrefs.sidebarCollapsed);
   const [pinnedTools, setPinnedTools] = useState<OpenableToolId[]>(initialPrefs.pinnedTools);
+  const [autoDownloadUpdate, setAutoDownloadUpdate] = useState(initialPrefs.autoDownloadUpdate);
 
   const [aiSettings, setAiSettings] = useState<AiSettings>(DEFAULT_AI_SETTINGS);
   const [settingsModal, setSettingsModal] = useState<{ open: boolean; tab: SettingsTabId }>({
@@ -85,7 +88,7 @@ export function App() {
   });
 
   const [appInfo, setAppInfo] = useState<AppInfo>({
-    version: "1.2.4",
+    version: "1.2.5",
     repo: "AeNzs/PDFKit",
     signature_config_path: "",
     signature_settings_path: "",
@@ -96,6 +99,10 @@ export function App() {
   const [updateToast, setUpdateToast] = useState("");
   const [nativeUpdate, setNativeUpdate] = useState<Update | null>(null);
   const [availableRelease, setAvailableRelease] = useState<ReleaseInfo | null>(null);
+  const [updateStage, setUpdateStage] = useState<"idle" | "downloading" | "ready" | "installing">("idle");
+  const [updateDownloadPct, setUpdateDownloadPct] = useState(0);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [readyBannerDismissed, setReadyBannerDismissed] = useState(false);
 
   const t = UI_STRINGS[lang];
 
@@ -131,8 +138,9 @@ export function App() {
       openTabs,
       activeTab,
       pinnedTools,
+      autoDownloadUpdate,
     });
-  }, [lang, theme, accent, font, fontSize, sidebarCollapsed, openTabs, activeTab, pinnedTools]);
+  }, [lang, theme, accent, font, fontSize, sidebarCollapsed, openTabs, activeTab, pinnedTools, autoDownloadUpdate]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -145,6 +153,14 @@ export function App() {
   const checkUpdates = useCallback(
     async (manual: boolean) => {
       if (!isTauriRuntime()) return;
+      if (updateStage === "downloading" || updateStage === "installing") return;
+      if (updateStage === "ready" && nativeUpdate) {
+        if (manual) {
+          setReadyBannerDismissed(false);
+          setUpdateModalOpen(true);
+        }
+        return;
+      }
       setCheckingUpdate(true);
       try {
         try {
@@ -152,6 +168,42 @@ export function App() {
           if (update) {
             setNativeUpdate(update);
             setAvailableRelease(null);
+            if (autoDownloadUpdate) {
+              setUpdateStage("downloading");
+              setUpdateDownloadPct(0);
+              try {
+                let downloaded = 0;
+                let total = 0;
+                await update.download((event) => {
+                  if (event.event === "Started") {
+                    total = event.data.contentLength ?? 0;
+                    downloaded = 0;
+                    setUpdateDownloadPct(0);
+                  } else if (event.event === "Progress") {
+                    downloaded += event.data.chunkLength;
+                    if (total > 0) {
+                      setUpdateDownloadPct(Math.min(100, Math.round((downloaded * 100) / total)));
+                    }
+                  } else if (event.event === "Finished") {
+                    setUpdateDownloadPct(100);
+                  }
+                });
+                setUpdateStage("ready");
+                setUpdateDownloadPct(100);
+                setReadyBannerDismissed(false);
+                if (manual) {
+                  setUpdateModalOpen(true);
+                }
+              } catch {
+                setUpdateStage("idle");
+                if (manual) {
+                  setUpdateModalOpen(true);
+                }
+              }
+            } else {
+              setUpdateStage("idle");
+              setUpdateModalOpen(true);
+            }
             return;
           }
           if (manual) {
@@ -171,6 +223,8 @@ export function App() {
         if (res.status === "ok" && res.release?.has_update) {
           setAvailableRelease(res.release);
           setNativeUpdate(null);
+          setUpdateStage("idle");
+          setUpdateModalOpen(true);
         } else if (manual) {
           setUpdateToast(
             res.status === "no_release"
@@ -188,8 +242,35 @@ export function App() {
         setCheckingUpdate(false);
       }
     },
-    [appInfo.version, t.updateNoRelease, t.updateUpToDate]
+    [appInfo.version, autoDownloadUpdate, nativeUpdate, t.updateNoRelease, t.updateUpToDate, updateStage]
   );
+
+  const handleInstallReadyUpdate = useCallback(async () => {
+    if (!nativeUpdate) {
+      setUpdateModalOpen(true);
+      return;
+    }
+    setUpdateStage("installing");
+    try {
+      if (updateStage === "ready") {
+        await nativeUpdate.install();
+      } else {
+        await nativeUpdate.downloadAndInstall();
+      }
+      await relaunch();
+    } catch (err) {
+      setUpdateStage("idle");
+      setUpdateToast(err instanceof Error ? err.message : String(err));
+      setTimeout(() => setUpdateToast(""), 4500);
+      setUpdateModalOpen(true);
+    }
+  }, [nativeUpdate, updateStage]);
+
+  const readyVersionLabel = nativeUpdate
+    ? nativeUpdate.version.startsWith("v")
+      ? nativeUpdate.version
+      : `v${nativeUpdate.version}`
+    : null;
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
@@ -277,6 +358,12 @@ export function App() {
           accent={accent}
           aiSettings={aiSettings}
           onOpenSettings={openSettings}
+          readyUpdateVersion={updateStage === "ready" ? readyVersionLabel : null}
+          downloadingUpdatePct={updateStage === "downloading" ? updateDownloadPct : null}
+          onClickReadyUpdate={() => {
+            setReadyBannerDismissed(false);
+            setUpdateModalOpen(true);
+          }}
         />
 
         <div className="flex-1 min-w-0 flex flex-col">
@@ -328,6 +415,50 @@ export function App() {
         </div>
       </div>
 
+      {updateStage === "ready" && readyVersionLabel && !readyBannerDismissed && !updateModalOpen && (
+        <div className="fixed bottom-4 right-4 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-[#86E3B4] dark:border-[#1D6B52] bg-white dark:bg-[#111A1E] shadow-2xl p-4 space-y-2.5">
+          <div className="flex items-start justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setUpdateModalOpen(true)}
+              className="text-left group"
+            >
+              <div className="text-xs font-bold text-[#0F172A] dark:text-[#F1F8FA] group-hover:underline">
+                {fmt(t.updateReadyTitle, { version: readyVersionLabel })}
+              </div>
+              <p className="text-[11px] text-[#475569] dark:text-[#94B4BC] mt-0.5 leading-snug">
+                {t.updateReadyDesc}
+              </p>
+            </button>
+            <button
+              type="button"
+              aria-label="Close"
+              onClick={() => setReadyBannerDismissed(true)}
+              className="p-1 rounded-lg text-[#475569] hover:bg-[#E2E8F0]/70 dark:hover:bg-[#1E2D33]"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setReadyBannerDismissed(true)}
+              className="px-3 py-1.5 rounded-xl text-[11.5px] font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] text-[#0F172A] dark:text-[#CBE4EA] hover:bg-[#F8FAFC] dark:hover:bg-[#17242A]"
+            >
+              {t.updateBtnLater}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleInstallReadyUpdate()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-[11.5px] font-bold bg-[#B6F2D1] text-[#064E3B] dark:bg-[#10382C] dark:text-[#B6F2D1] border border-[#86E3B4] dark:border-[#1D6B52] hover:brightness-95"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{t.updateBtnYesInstall}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {updateToast && (
         <div className="fixed bottom-4 right-4 z-40 px-4 py-2.5 rounded-2xl border border-brand-primary/60 bg-white dark:bg-[#111A1E] shadow-lg text-xs font-medium text-[#0F172A] dark:text-[#F1F8FA]">
           {updateToast}
@@ -336,14 +467,19 @@ export function App() {
 
       <UpdateModal
         t={t}
-        open={nativeUpdate !== null || availableRelease !== null}
+        open={updateModalOpen && (nativeUpdate !== null || availableRelease !== null)}
         currentVersion={appInfo.version}
         repo={appInfo.repo}
         nativeUpdate={nativeUpdate}
         release={availableRelease}
+        updateReady={updateStage === "ready"}
+        onInstallReady={handleInstallReadyUpdate}
         onClose={() => {
-          setNativeUpdate(null);
-          setAvailableRelease(null);
+          setUpdateModalOpen(false);
+          if (updateStage !== "ready" && updateStage !== "downloading") {
+            setNativeUpdate(null);
+            setAvailableRelease(null);
+          }
         }}
       />
 
@@ -367,6 +503,12 @@ export function App() {
         repo={appInfo.repo}
         checkingUpdate={checkingUpdate}
         onCheckUpdate={() => void checkUpdates(true)}
+        autoDownloadUpdate={autoDownloadUpdate}
+        onAutoDownloadUpdateChange={setAutoDownloadUpdate}
+        updateStage={updateStage}
+        updateDownloadPct={updateDownloadPct}
+        readyUpdateVersion={readyVersionLabel}
+        onInstallReadyUpdate={() => void handleInstallReadyUpdate()}
         onClose={() => setSettingsModal((prev) => ({ ...prev, open: false }))}
       />
     </div>

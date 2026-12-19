@@ -3,6 +3,7 @@ import {
   Activity,
   Check,
   CheckCircle2,
+  Download,
   ExternalLink,
   Eye,
   EyeOff,
@@ -20,6 +21,7 @@ import {
 import { ACCENT_PRESETS, FONT_PRESETS, FONT_SIZE_OPTIONS } from "../lib/appPrefs";
 import { backendCall, isTauriRuntime } from "../lib/backend";
 import { fmt, type UiDictionary } from "../lib/i18n";
+import { ToggleSwitch } from "./ToggleSwitch";
 import type {
   AccentThemeId,
   AiModelOption,
@@ -51,6 +53,12 @@ interface SettingsModalProps {
   repo: string;
   checkingUpdate: boolean;
   onCheckUpdate: () => void;
+  autoDownloadUpdate: boolean;
+  onAutoDownloadUpdateChange: (val: boolean) => void;
+  updateStage: "idle" | "downloading" | "ready" | "installing";
+  updateDownloadPct: number;
+  readyUpdateVersion: string | null;
+  onInstallReadyUpdate: () => void;
   onClose: () => void;
 }
 
@@ -123,6 +131,12 @@ export function SettingsModal({
   repo,
   checkingUpdate,
   onCheckUpdate,
+  autoDownloadUpdate,
+  onAutoDownloadUpdateChange,
+  updateStage,
+  updateDownloadPct,
+  readyUpdateVersion,
+  onInstallReadyUpdate,
   onClose,
 }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab);
@@ -720,24 +734,74 @@ export function SettingsModal({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619]">
-                <div>
-                  <div className="text-[11px] text-[#475569] dark:text-[#94B4BC]">
-                    {t.settingsVersionLabel}
+              <div className="space-y-2.5 px-4 py-3 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619]">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] text-[#475569] dark:text-[#94B4BC]">
+                      {t.settingsVersionLabel}
+                    </div>
+                    <div className="text-xs font-bold font-mono text-[#0F172A] dark:text-[#F1F8FA]">
+                      v{version}
+                    </div>
                   </div>
-                  <div className="text-xs font-bold font-mono text-[#0F172A] dark:text-[#F1F8FA]">
-                    v{version}
-                  </div>
+                  {updateStage === "ready" && readyUpdateVersion ? (
+                    <button
+                      type="button"
+                      onClick={onInstallReadyUpdate}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-[#B6F2D1] text-[#064E3B] dark:bg-[#10382C] dark:text-[#B6F2D1] border border-[#86E3B4] dark:border-[#1D6B52] hover:brightness-95"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>{t.updateBtnYesInstall}</span>
+                    </button>
+                  ) : updateStage === "installing" ? (
+                    <button
+                      type="button"
+                      disabled
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-brand-primary text-[#0F172A] opacity-60"
+                    >
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>{t.updateInstalling}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={checkingUpdate || updateStage === "downloading"}
+                      onClick={onCheckUpdate}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-brand-primary hover:bg-brand-primary-hover text-[#0F172A] disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 ${checkingUpdate ? "animate-spin" : ""}`}
+                      />
+                      <span>{checkingUpdate ? t.btnCheckingUpdate : t.btnCheckUpdate}</span>
+                    </button>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  disabled={checkingUpdate}
-                  onClick={onCheckUpdate}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-brand-primary hover:bg-brand-primary-hover text-[#0F172A] disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdate ? "animate-spin" : ""}`} />
-                  <span>{checkingUpdate ? t.btnCheckingUpdate : t.btnCheckUpdate}</span>
-                </button>
+
+                {updateStage === "downloading" && (
+                  <div className="space-y-1">
+                    <div className="text-[11px] text-[#475569] dark:text-[#94B4BC]">
+                      {fmt(t.updateDownloadingBg, {
+                        version: readyUpdateVersion || "",
+                        pct: updateDownloadPct,
+                      })}
+                    </div>
+                    <div className="h-1.5 rounded-full bg-[#E2E8F0] dark:bg-[#1E2D33] overflow-hidden">
+                      <div
+                        className="h-full bg-brand-primary transition-all duration-200"
+                        style={{ width: `${updateDownloadPct}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#1E2D33]">
+                  <ToggleSwitch
+                    checked={autoDownloadUpdate}
+                    onChange={onAutoDownloadUpdateChange}
+                    label={t.updateAutoDownloadLabel}
+                    description={t.updateAutoDownloadHint}
+                  />
+                </div>
               </div>
 
               <div className="space-y-2">
