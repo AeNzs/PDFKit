@@ -2,18 +2,21 @@ from __future__ import annotations
 
 import colorsys
 import copy
+import gc
 import json
 import os
+import posixpath
 import re
+import zipfile
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple, Union
 import xml.etree.ElementTree as ET
 
 import openpyxl
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.styles.colors import COLOR_INDEX
-from openpyxl.utils import get_column_letter
+from openpyxl.utils import get_column_letter, range_boundaries
 
 LogCallback = Optional[Callable[[str], None]]
 ProgressCallback = Optional[Callable[[int, int], None]]
@@ -431,9 +434,8 @@ def _parse_hex_rgb(hex_str: str) -> Optional[Tuple[int, int, int]]:
         return None
 
 
-def _resolve_theme_colors(wb: Any) -> List[str]:
+def _resolve_theme_colors_from_bytes(raw_theme: Optional[Union[bytes, str]]) -> List[str]:
     colors = list(_DEFAULT_THEME_HEX)
-    raw_theme = getattr(wb, "loaded_theme", None)
     if not raw_theme:
         return colors
     try:
@@ -456,6 +458,10 @@ def _resolve_theme_colors(wb: Any) -> List[str]:
         if slot_name in slot_map:
             colors[idx] = slot_map[slot_name]
     return colors
+
+
+def _resolve_theme_colors(wb: Any) -> List[str]:
+    return _resolve_theme_colors_from_bytes(getattr(wb, "loaded_theme", None))
 
 
 def _apply_tint(rgb: Tuple[int, int, int], tint: float) -> Tuple[int, int, int]:
@@ -506,60 +512,249 @@ def _is_yellow_rgb(rgb: Optional[Tuple[int, int, int]]) -> bool:
     return 38.0 <= h_deg <= 72.0 and s >= 0.18 and v >= 0.70
 
 
+_MAX_SCAN_COLS = 128
+_MAX_MERGE_SPAN_ROWS = 200
+_MAX_MERGE_SPAN_COLS = 64
+_MERGE_REF_RE = re.compile(rb'ref="([A-Za-z]{1,3}[0-9]{1,7}:[A-Za-z]{1,3}[0-9]{1,7})"')
+
+
+def _extract_merge_ranges_from_xml_stream(stream: Any) -> List[Tuple[int, int, int, int]]:
+    """Stream-scan a worksheet XML zip member for <mergeCells> without loading the full sheet XML."""
+    chunk_size = 262144
+    max_capture_bytes = 4 * 1024 * 1024
+    capturing = False
+    captured = bytearray()
+    tail = b""
+
+    while True:
+        chunk = stream.read(chunk_size)
+        if not chunk:
+            break
+        if not capturing:
+            buf = tail + chunk
+            start_idx = buf.find(b"<mergeCells")
+            if start_idx == -1:
+                start_idx = buf.find(b":mergeCells")
+            if start_idx != -1:
+                capturing = True
+                segment = buf[start_idx:]
+                end_idx = segment.find(b"</")
+                while end_idx != -1:
+                    close_end = segment.find(b">", end_idx)
+                    if close_end != -1 and b"mergeCells" in segment[end_idx : close_end + 1]:
+                        captured.extend(segment[: close_end + 1])
+                        break
+                    end_idx = segment.find(b"</", end_idx + 2)
+                else:
+                    captured.extend(segment)
+                if len(captured) >= max_capture_bytes or (
+                    b"mergeCells>" in bytes(captured[-64:]) and b"</" in bytes(captured[-64:])
+                ):
+                    break
+            else:
+                tail = buf[-64:]
+        else:
+            captured.extend(chunk)
+            if b"mergeCells>" in chunk or len(captured) >= max_capture_bytes:
+                break
+
+    if not captured:
+        return []
+
+    merges: List[Tuple[int, int, int, int]] = []
+    for m in _MERGE_REF_RE.finditer(captured):
+        ref = m.group(1).decode("ascii", errors="ignore")
+        try:
+            min_col, min_row, max_col, max_row = range_boundaries(ref)
+        except Exception:
+            continue
+        if min_row and min_col and max_row and max_col:
+            merges.append((int(min_row), int(min_col), int(max_row), int(max_col)))
+    return merges
+
+
+def _read_xlsx_zip_metadata(
+    file_path: Path,
+) -> Tuple[Optional[bytes], Dict[str, List[Tuple[int, int, int, int]]]]:
+    """Read theme XML bytes and per-sheet merged cell ranges directly from an .xlsx archive."""
+    theme_bytes: Optional[bytes] = None
+    merges_by_sheet: Dict[str, List[Tuple[int, int, int, int]]] = {}
+    try:
+        with zipfile.ZipFile(str(file_path), "r") as zf:
+            names = zf.namelist()
+            lower_to_name = {n.lower(): n for n in names}
+
+            theme_entry = lower_to_name.get("xl/theme/theme1.xml")
+            if theme_entry is None:
+                for n in names:
+                    nl = n.lower()
+                    if nl.startswith("xl/theme/theme") and nl.endswith(".xml"):
+                        theme_entry = n
+                        break
+            if theme_entry is not None:
+                try:
+                    theme_bytes = zf.read(theme_entry)
+                except Exception:
+                    theme_bytes = None
+
+            wb_entry = lower_to_name.get("xl/workbook.xml")
+            rels_entry = lower_to_name.get("xl/_rels/workbook.xml.rels")
+            if not wb_entry or not rels_entry:
+                return theme_bytes, merges_by_sheet
+
+            rid_to_target: Dict[str, str] = {}
+            rels_root = ET.fromstring(zf.read(rels_entry))
+            for rel in rels_root.iter():
+                if rel.tag.rsplit("}", 1)[-1] != "Relationship":
+                    continue
+                rid = rel.attrib.get("Id")
+                target = rel.attrib.get("Target")
+                if not rid or not target:
+                    continue
+                if target.startswith("/"):
+                    norm_target = target.lstrip("/")
+                else:
+                    norm_target = posixpath.normpath(posixpath.join("xl", target))
+                rid_to_target[rid] = norm_target
+
+            wb_root = ET.fromstring(zf.read(wb_entry))
+            for elem in wb_root.iter():
+                if elem.tag.rsplit("}", 1)[-1] != "sheet":
+                    continue
+                title = elem.attrib.get("name")
+                rid = None
+                for k, v in elem.attrib.items():
+                    if k == "id" or k.endswith("}id"):
+                        rid = v
+                        break
+                if not title or not rid:
+                    continue
+                target = rid_to_target.get(rid)
+                if not target:
+                    continue
+                actual_entry = lower_to_name.get(target.lower())
+                if not actual_entry:
+                    continue
+                try:
+                    with zf.open(actual_entry, "r") as sheet_stream:
+                        merges_by_sheet[title] = _extract_merge_ranges_from_xml_stream(sheet_stream)
+                except Exception:
+                    merges_by_sheet[title] = []
+    except Exception:
+        return theme_bytes, merges_by_sheet
+
+    return theme_bytes, merges_by_sheet
+
+
+def _is_non_empty_value(val: Any) -> bool:
+    if val is None:
+        return False
+    if isinstance(val, str):
+        return bool(val.strip())
+    return True
+
+
+def _content_bounds(ws: Any) -> Tuple[int, int]:
+    """Compute tight 1-based bounds from non-empty cells and non-empty merges without allocating cells."""
+    cells_map = getattr(ws, "_cells", None) or {}
+    max_row = 0
+    max_col = 0
+    non_empty_coords: Set[Tuple[int, int]] = set()
+    for (r, c), cell in cells_map.items():
+        if _is_non_empty_value(getattr(cell, "value", None)):
+            non_empty_coords.add((r, c))
+            if r > max_row:
+                max_row = r
+            if c > max_col:
+                max_col = c
+
+    merged_ranges = getattr(getattr(ws, "merged_cells", None), "ranges", ())
+    for m_range in merged_ranges:
+        if (m_range.min_row, m_range.min_col) not in non_empty_coords:
+            continue
+        eff_r = min(m_range.max_row, m_range.min_row + _MAX_MERGE_SPAN_ROWS - 1)
+        eff_c = min(m_range.max_col, m_range.min_col + _MAX_MERGE_SPAN_COLS - 1, _MAX_SCAN_COLS)
+        if eff_r > max_row:
+            max_row = eff_r
+        if eff_c > max_col:
+            max_col = eff_c
+
+    return max_row, min(max_col, _MAX_SCAN_COLS)
+
+
 def _build_yellow_grid(ws: Any, theme_colors: List[str]) -> List[List[bool]]:
-    max_row = ws.max_row or 0
-    max_col = ws.max_column or 0
+    max_row, max_col = _content_bounds(ws)
     if max_row == 0 or max_col == 0:
         return []
 
-    y_grid: List[List[bool]] = [
-        [_is_yellow_rgb(_get_cell_fill_rgb(ws.cell(r, c), theme_colors)) for c in range(1, max_col + 1)]
-        for r in range(1, max_row + 1)
-    ]
+    cells_map = getattr(ws, "_cells", None) or {}
+    y_grid: List[List[bool]] = [[False] * max_col for _ in range(max_row)]
+    for (r, c), cell in cells_map.items():
+        if 1 <= r <= max_row and 1 <= c <= max_col:
+            if _is_yellow_rgb(_get_cell_fill_rgb(cell, theme_colors)):
+                y_grid[r - 1][c - 1] = True
 
-    for m_range in ws.merged_cells.ranges:
-        top_yellow = y_grid[m_range.min_row - 1][m_range.min_col - 1]
-        if not top_yellow:
+    for m_range in getattr(getattr(ws, "merged_cells", None), "ranges", ()):
+        if m_range.min_row > max_row or m_range.min_col > max_col:
             continue
-        for r_idx in range(m_range.min_row - 1, min(m_range.max_row, max_row)):
-            for c_idx in range(m_range.min_col - 1, min(m_range.max_col, max_col)):
-                y_grid[r_idx][c_idx] = True
+        if not y_grid[m_range.min_row - 1][m_range.min_col - 1]:
+            continue
+        r_end = min(m_range.max_row, max_row, m_range.min_row + _MAX_MERGE_SPAN_ROWS - 1)
+        c_end = min(m_range.max_col, max_col, m_range.min_col + _MAX_MERGE_SPAN_COLS - 1)
+        for r_idx in range(m_range.min_row - 1, r_end):
+            row_y = y_grid[r_idx]
+            for c_idx in range(m_range.min_col - 1, c_end):
+                row_y[c_idx] = True
 
     return y_grid
 
 
-def _is_yellow_table_row(yellow_row: List[bool], checked_cols: List[int]) -> bool:
+def _is_yellow_table_row(
+    yellow_row: Union[List[bool], Set[int]], checked_cols: List[int]
+) -> bool:
     valid_cols: List[int] = []
-    seen = set()
+    seen: Set[int] = set()
+    is_set = isinstance(yellow_row, set)
     for c in checked_cols:
-        if c is not None and 0 <= c < len(yellow_row) and c not in seen:
-            seen.add(c)
-            valid_cols.append(c)
+        if c is None or c < 0 or c in seen:
+            continue
+        if not is_set and c >= len(yellow_row):
+            continue
+        seen.add(c)
+        valid_cols.append(c)
     if not valid_cols:
         return False
-    hits = sum(1 for c in valid_cols if yellow_row[c])
+    if is_set:
+        hits = sum(1 for c in valid_cols if c in yellow_row)
+    else:
+        hits = sum(1 for c in valid_cols if yellow_row[c])
     return hits >= 2 if len(valid_cols) >= 2 else hits == 1
 
 
 def _build_merged_grid(ws: Any, flatten_newlines: bool) -> List[List[str]]:
-    max_row = ws.max_row or 0
-    max_col = ws.max_column or 0
+    max_row, max_col = _content_bounds(ws)
     if max_row == 0 or max_col == 0:
         return []
 
-    raw_grid: List[List[Any]] = [
-        [ws.cell(r, c).value for c in range(1, max_col + 1)]
-        for r in range(1, max_row + 1)
-    ]
+    cells_map = getattr(ws, "_cells", None) or {}
+    raw_grid: List[List[Any]] = [[None] * max_col for _ in range(max_row)]
+    for (r, c), cell in cells_map.items():
+        if 1 <= r <= max_row and 1 <= c <= max_col:
+            raw_grid[r - 1][c - 1] = getattr(cell, "value", None)
 
-    for m_range in ws.merged_cells.ranges:
-        top_val = raw_grid[m_range.min_row - 1][m_range.min_col - 1]
-        if top_val is None:
+    for m_range in getattr(getattr(ws, "merged_cells", None), "ranges", ()):
+        if m_range.min_row > max_row or m_range.min_col > max_col:
             continue
-        for r_idx in range(m_range.min_row - 1, min(m_range.max_row, max_row)):
-            for c_idx in range(m_range.min_col - 1, min(m_range.max_col, max_col)):
-                if raw_grid[r_idx][c_idx] is None:
-                    raw_grid[r_idx][c_idx] = top_val
+        top_val = raw_grid[m_range.min_row - 1][m_range.min_col - 1]
+        if not _is_non_empty_value(top_val):
+            continue
+        r_end = min(m_range.max_row, max_row, m_range.min_row + _MAX_MERGE_SPAN_ROWS - 1)
+        c_end = min(m_range.max_col, max_col, m_range.min_col + _MAX_MERGE_SPAN_COLS - 1)
+        for r_idx in range(m_range.min_row - 1, r_end):
+            row_r = raw_grid[r_idx]
+            for c_idx in range(m_range.min_col - 1, c_end):
+                if row_r[c_idx] is None:
+                    row_r[c_idx] = top_val
 
     return [
         [_format_cell_value(cell, flatten_newlines=flatten_newlines) for cell in row]
@@ -567,16 +762,122 @@ def _build_merged_grid(ws: Any, flatten_newlines: bool) -> List[List[str]]:
     ]
 
 
+def _read_sheet_sparse(
+    ws: Any,
+    merges: List[Tuple[int, int, int, int]],
+    flatten_newlines: bool,
+    theme_colors: List[str],
+    ignore_yellow: bool,
+) -> Tuple[List[Tuple[int, List[str]]], Dict[int, Dict[int, Any]], Dict[int, Set[int]]]:
+    """Stream a read_only worksheet in O(actual populated cells) RAM without dense 2D matrices."""
+    if hasattr(ws, "reset_dimensions"):
+        ws.reset_dimensions()
+
+    merges_by_anchor: Dict[Tuple[int, int], List[Tuple[int, int, int, int]]] = {}
+    for m_range in merges:
+        merges_by_anchor.setdefault((m_range[0], m_range[1]), []).append(m_range)
+
+    rows_text: Dict[int, Dict[int, str]] = {}
+    rows_raw: Dict[int, Dict[int, Any]] = {}
+    rows_yellow: Dict[int, Set[int]] = {}
+    active_value_merges: List[Tuple[int, int, int, int, str]] = []
+    active_yellow_merges: List[Tuple[int, int, int, int]] = []
+    max_active_merge_row = 0
+
+    for seq_row, row_cells in enumerate(
+        ws.iter_rows(max_col=_MAX_SCAN_COLS, values_only=False), start=1
+    ):
+        if not row_cells:
+            continue
+
+        r_num = seq_row
+        for cell in row_cells:
+            cr = getattr(cell, "row", None)
+            if cr is not None:
+                r_num = int(cr)
+                break
+        r_idx = r_num - 1
+
+        row_t: Dict[int, str] = {}
+        row_r: Dict[int, Any] = {}
+        row_y: Set[int] = set()
+
+        for c_pos, cell in enumerate(row_cells):
+            c_num = getattr(cell, "column", None)
+            c_idx = (int(c_num) - 1) if c_num is not None else c_pos
+            if c_idx < 0 or c_idx >= _MAX_SCAN_COLS:
+                continue
+            col_1 = c_idx + 1
+
+            val = getattr(cell, "value", None)
+            if val is not None:
+                txt = _format_cell_value(val, flatten_newlines=flatten_newlines)
+                if txt:
+                    row_t[c_idx] = txt
+                    row_r[c_idx] = val
+                    if (r_num, col_1) in merges_by_anchor:
+                        for min_r, min_c, max_r, max_c in merges_by_anchor[(r_num, col_1)]:
+                            eff_r = min(max_r, min_r + _MAX_MERGE_SPAN_ROWS - 1)
+                            eff_c = min(max_c, min_c + _MAX_MERGE_SPAN_COLS - 1, _MAX_SCAN_COLS)
+                            active_value_merges.append((min_r, min_c, eff_r, eff_c, txt))
+                            if eff_r > max_active_merge_row:
+                                max_active_merge_row = eff_r
+
+            if ignore_yellow and getattr(cell, "fill", None) is not None:
+                if _is_yellow_rgb(_get_cell_fill_rgb(cell, theme_colors)):
+                    row_y.add(c_idx)
+                    if (r_num, col_1) in merges_by_anchor:
+                        for min_r, min_c, max_r, max_c in merges_by_anchor[(r_num, col_1)]:
+                            eff_r = min(max_r, min_r + _MAX_MERGE_SPAN_ROWS - 1)
+                            eff_c = min(max_c, min_c + _MAX_MERGE_SPAN_COLS - 1, _MAX_SCAN_COLS)
+                            active_yellow_merges.append((min_r, min_c, eff_r, eff_c))
+
+        if row_t:
+            rows_text[r_idx] = row_t
+            rows_raw[r_idx] = row_r
+        if ignore_yellow and row_y and (row_t or r_num <= max_active_merge_row):
+            rows_yellow[r_idx] = row_y
+
+    for min_r, min_c, eff_r, eff_c, txt in active_value_merges:
+        for mr in range(min_r - 1, eff_r):
+            target_row = rows_text.setdefault(mr, {})
+            for mc in range(min_c - 1, eff_c):
+                if mc not in target_row:
+                    target_row[mc] = txt
+
+    if ignore_yellow:
+        for min_r, min_c, eff_r, eff_c in active_yellow_merges:
+            for mr in range(min_r - 1, eff_r):
+                if mr not in rows_text:
+                    continue
+                target_y = rows_yellow.setdefault(mr, set())
+                for mc in range(min_c - 1, eff_c):
+                    target_y.add(mc)
+        if rows_yellow:
+            for stale_r in [r for r in rows_yellow if r not in rows_text]:
+                del rows_yellow[stale_r]
+
+    populated_rows: List[Tuple[int, List[str]]] = []
+    for r_idx in sorted(rows_text.keys()):
+        rdict = rows_text[r_idx]
+        if not rdict:
+            continue
+        width = max(rdict.keys()) + 1
+        row_list = [""] * width
+        for c_idx, txt in rdict.items():
+            row_list[c_idx] = txt
+        populated_rows.append((r_idx, row_list))
+
+    return populated_rows, rows_raw, rows_yellow
+
+
 def _extract_doc_field_value(
-    grid: List[List[str]],
+    populated_rows: List[Tuple[int, List[str]]],
     header_row_idx: int,
     keywords: List[str],
     pattern: str,
     default_value: str,
 ) -> str:
-    limit = header_row_idx if header_row_idx > 0 else len(grid)
-    top_rows = grid[:limit]
-
     if pattern:
         try:
             rx = re.compile(pattern, re.IGNORECASE)
@@ -585,7 +886,9 @@ def _extract_doc_field_value(
     else:
         rx = None
 
-    for row in top_rows:
+    for r_idx, row in populated_rows:
+        if header_row_idx > 0 and r_idx >= header_row_idx:
+            break
         # Collapse horizontal duplicate merged values while keeping block boundaries
         blocks: List[str] = []
         prev = None
@@ -713,16 +1016,25 @@ def _is_header_row(
     row_num_kws: List[str],
     table_fields: List[Dict[str, Any]],
 ) -> bool:
-    if _row_matches_keywords(row_texts, header_detect):
-        return True
+    # Reject single-cell or full-row merged contract clauses/paragraphs (e.g. A57:I57)
+    unique_non_empty = {c for c in row_texts if c}
+    if len(unique_non_empty) < 2:
+        return False
+
     no_col, col_map = _locate_table_columns(row_texts, row_num_kws, table_fields)
     if no_col is not None and _is_row_number(row_texts[no_col]):
         return False
+
     check_indices = set(col_map.values())
     if no_col is not None:
         check_indices.add(no_col)
+    if len(check_indices) < 2:
+        return False
     if any(idx < len(row_texts) and len(row_texts[idx]) > 80 for idx in check_indices):
         return False
+
+    if _row_matches_keywords(row_texts, header_detect):
+        return True
     matched_cols = set(col_map.values())
     return (no_col is not None and len(matched_cols) >= 2) or len(matched_cols) >= 3
 
@@ -753,9 +1065,10 @@ def _parse_single_file(
     else:
         key_label = ""
 
-    wb = openpyxl.load_workbook(str(file_path), data_only=True, read_only=False)
+    theme_bytes, merges_by_sheet = _read_xlsx_zip_metadata(file_path)
+    wb = openpyxl.load_workbook(str(file_path), data_only=True, read_only=True)
     try:
-        theme_colors = _resolve_theme_colors(wb) if ignore_yellow else []
+        theme_colors = _resolve_theme_colors_from_bytes(theme_bytes) if ignore_yellow else []
         visible_sheets = [
             s for s in wb.worksheets if getattr(s, "sheet_state", "visible") == "visible"
         ]
@@ -779,15 +1092,15 @@ def _parse_single_file(
         yellow_skipped = 0
 
         for ws in sheets:
-            grid = _build_merged_grid(ws, flatten_newlines=flatten_nl)
-            if not grid:
+            populated_rows, rows_raw, rows_yellow = _read_sheet_sparse(
+                ws,
+                merges=merges_by_sheet.get(ws.title, []),
+                flatten_newlines=flatten_nl,
+                theme_colors=theme_colors,
+                ignore_yellow=ignore_yellow,
+            )
+            if not populated_rows:
                 continue
-
-            yellow_grid = _build_yellow_grid(ws, theme_colors) if ignore_yellow else []
-            raw_grid = [
-                [ws.cell(r, c).value for c in range(1, (ws.max_column or 0) + 1)]
-                for r in range(1, (ws.max_row or 0) + 1)
-            ]
 
             in_table = False
             no_col: Optional[int] = None
@@ -801,23 +1114,27 @@ def _parse_single_file(
             current_table: Optional[Dict[str, Any]] = None
             pre_lines: List[str] = []
 
-            for r_idx, row_texts in enumerate(grid):
+            for r_idx, row_texts in populated_rows:
                 full_row_text = " ".join(c for c in row_texts if c)
                 full_row_lower = full_row_text.lower()
 
                 if _is_header_row(row_texts, header_detect, row_num_kws, table_fields):
-                    no_col, col_map = _locate_table_columns(row_texts, row_num_kws, table_fields)
+                    cand_no_col, cand_col_map = _locate_table_columns(
+                        row_texts, row_num_kws, table_fields
+                    )
                     missing = [
                         f["label"]
                         for f in table_fields
-                        if f.get("required") and f["id"] not in col_map
+                        if f.get("required") and f["id"] not in cand_col_map
                     ]
                     if missing:
+                        if headers_found_anywhere:
+                            continue
                         raise ValueError(
                             f"Header tabel ditemukan di sheet '{ws.title}' baris {r_idx + 1}, kolom wajib tidak cocok: {', '.join(missing)}"
                         )
-                    if no_col is None:
-                        no_col = 0
+                    no_col = 0 if cand_no_col is None else cand_no_col
+                    col_map = cand_col_map
                     in_table = True
                     headers_found_anywhere = True
                     header_row_idx = r_idx
@@ -825,7 +1142,7 @@ def _parse_single_file(
                         sheets_used.append(ws.title)
                     doc_cache = {
                         f["id"]: _extract_doc_field_value(
-                            grid,
+                            populated_rows,
                             header_row_idx,
                             f.get("keywords", []),
                             f.get("pattern", ""),
@@ -855,7 +1172,8 @@ def _parse_single_file(
                 if current_table is None:
                     continue
 
-                no_raw = raw_grid[r_idx][no_col] if no_col is not None and no_col < len(raw_grid[r_idx]) else None
+                raw_row = rows_raw.get(r_idx)
+                no_raw = raw_row.get(no_col) if (raw_row is not None and no_col is not None) else None
                 no_text = row_texts[no_col] if no_col is not None and no_col < len(row_texts) else ""
                 if _is_row_number(no_raw) or _is_row_number(no_text):
                     item: Dict[str, str] = {}
@@ -876,11 +1194,13 @@ def _parse_single_file(
                     if k_val:
                         current_table["all_keys"].add(k_val)
 
-                    if ignore_yellow and r_idx < len(yellow_grid):
-                        checked_cols = ([no_col] if no_col is not None else []) + list(col_map.values())
-                        if _is_yellow_table_row(yellow_grid[r_idx], checked_cols):
-                            current_table["yellow_skipped"] += 1
-                            continue
+                    if ignore_yellow:
+                        y_cols = rows_yellow.get(r_idx)
+                        if y_cols:
+                            checked_cols = ([no_col] if no_col is not None else []) + list(col_map.values())
+                            if _is_yellow_table_row(y_cols, checked_cols):
+                                current_table["yellow_skipped"] += 1
+                                continue
 
                     current_table["rows"].append(item)
 
@@ -995,7 +1315,8 @@ def inspect_sample_file(sample_path: str, config: Optional[Dict[str, Any]] = Non
     ]
     flatten_nl = bool(cfg.get("flatten_newlines", True))
 
-    wb = openpyxl.load_workbook(str(path), data_only=True, read_only=False)
+    _, merges_by_sheet = _read_xlsx_zip_metadata(path)
+    wb = openpyxl.load_workbook(str(path), data_only=True, read_only=True)
     try:
         visible_sheets = [
             s for s in wb.worksheets if getattr(s, "sheet_state", "visible") == "visible"
@@ -1008,13 +1329,19 @@ def inspect_sample_file(sample_path: str, config: Optional[Dict[str, Any]] = Non
             ws = wb.active
         if ws is None:
             raise ValueError("Workbook tidak memiliki active sheet.")
-        grid = _build_merged_grid(ws, flatten_newlines=flatten_nl)
+        populated_rows, _, _ = _read_sheet_sparse(
+            ws,
+            merges=merges_by_sheet.get(ws.title, []),
+            flatten_newlines=flatten_nl,
+            theme_colors=[],
+            ignore_yellow=False,
+        )
 
         detected_row: Optional[int] = None
         detected_headers: List[Dict[str, Any]] = []
         top_lines: List[str] = []
 
-        for r_idx, row_texts in enumerate(grid):
+        for r_idx, row_texts in populated_rows:
             non_empty = [c for c in row_texts if c]
             if r_idx < 35 and non_empty and detected_row is None:
                 top_lines.append(f"R{r_idx + 1}: " + " | ".join(non_empty[:6]))
@@ -1147,7 +1474,10 @@ def _run_extraction(
             )
             if log:
                 log(f"[GAGAL] {rel_name} -> {err_text}")
+        if idx % 10 == 0:
+            gc.collect()
 
+    gc.collect()
     raw_count = len(all_rows)
     final_rows, removed = _dedup_rows(all_rows, cfg)
     if log:

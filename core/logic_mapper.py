@@ -211,9 +211,11 @@ def bulk_import_aliases_from_excel(
     Bulk import alias rules from Excel (Row 2+: Col A = match_code, Col B = pt_name, Col C = enabled optional).
     Duplicate match_code (case-insensitive) overwrites the existing entry in place.
     """
-    wb = load_workbook(excel_path, data_only=True)
+    wb = load_workbook(excel_path, data_only=True, read_only=True)
     try:
         ws = wb.worksheets[0]
+        if hasattr(ws, "reset_dimensions"):
+            ws.reset_dimensions()
         merged: List[Dict[str, Any]] = [dict(a) for a in _sanitize_alias_list(existing_aliases)]
         index_by_code: Dict[str, int] = {
             a["match_code"].lower(): i for i, a in enumerate(merged)
@@ -223,7 +225,7 @@ def bulk_import_aliases_from_excel(
         updated = 0
         skipped = 0
 
-        for row in ws.iter_rows(min_row=2, values_only=True):
+        for row in ws.iter_rows(min_row=2, max_col=3, values_only=True):
             raw_code = row[0] if len(row) > 0 else None
             raw_pt = row[1] if len(row) > 1 else None
             raw_enabled = row[2] if len(row) > 2 else None

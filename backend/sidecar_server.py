@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import json
 import os
 import sys
@@ -113,6 +114,15 @@ from core.updater import (
 from core.version import APP_VERSION, GITHUB_REPO
 
 _STDOUT_LOCK = threading.Lock()
+_HEAVY_JOB_LOCK = threading.Lock()
+
+HEAVY_METHODS = {
+    "pdf.run",
+    "excel_pdf.convert",
+    "contract.preview",
+    "contract.export",
+    "contract.format_rows",
+}
 
 ASYNC_METHODS = {
     "pdf.run",
@@ -880,11 +890,19 @@ def _dispatch_line(raw_line: str) -> None:
     params = dict(msg.get("params") or {})
 
     def _run() -> None:
+        is_heavy = method in HEAVY_METHODS
         try:
-            res = handle_request(req_id, method, params)
+            if is_heavy:
+                with _HEAVY_JOB_LOCK:
+                    res = handle_request(req_id, method, params)
+            else:
+                res = handle_request(req_id, method, params)
             emit({"id": req_id, "ok": True, "result": res})
         except Exception as exc:
             emit({"id": req_id, "ok": False, "error": str(exc)})
+        finally:
+            if is_heavy:
+                gc.collect()
 
     if method in ASYNC_METHODS:
         threading.Thread(target=_run, daemon=True).start()

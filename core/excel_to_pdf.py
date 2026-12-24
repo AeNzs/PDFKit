@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import gc
 import hashlib
 import json
 import os
@@ -28,6 +29,13 @@ except ImportError:  # pragma: no cover
 EXCEL_EXTS = {".xlsx", ".xlsm", ".xls"}
 
 MM_TO_PT = 72.0 / 25.4
+
+
+def _shrink_mupdf_store() -> None:
+    try:
+        pymupdf.TOOLS.store_shrink(100)
+    except Exception:
+        pass
 PT_TO_MM = 25.4 / 72.0
 
 STANDARD_PAPERS: List[Dict[str, Any]] = [
@@ -286,6 +294,7 @@ def _normalize_pdf_paper_size(
             out.close()
     finally:
         doc.close()
+        _shrink_mupdf_store()
 
 
 _DISPIMG_RE = re.compile(
@@ -695,7 +704,7 @@ def _export_single_via_openpyxl_fallback(
     paper_spec: Dict[str, Any],
 ) -> None:
     """Clean PyMuPDF table fallback renderer if Excel/WPS COM is unavailable."""
-    wb = load_workbook(src_excel, data_only=True)
+    wb = load_workbook(src_excel, data_only=True, read_only=True)
     try:
         sheet_mode = str(options.get("sheet_mode") or "all").lower()
         selected = set(options.get("selected_sheets") or [])
@@ -725,8 +734,28 @@ def _export_single_via_openpyxl_fallback(
         doc = pymupdf.open()
         try:
             for ws in sheets:
-                rows_data = list(ws.iter_rows(values_only=True))
-                max_cols = max((len(r) for r in rows_data), default=1)
+                if hasattr(ws, "reset_dimensions"):
+                    ws.reset_dimensions()
+                rows_data: List[Tuple[Any, ...]] = []
+                max_cols = 1
+                last_non_empty_row = -1
+                for row in ws.iter_rows(max_row=5000, max_col=64, values_only=True):
+                    last_c = -1
+                    for ci, val in enumerate(row):
+                        if val is not None and str(val).strip() != "":
+                            last_c = ci
+                    if last_c >= 0:
+                        trimmed = row[: last_c + 1]
+                        rows_data.append(trimmed)
+                        last_non_empty_row = len(rows_data) - 1
+                        if last_c + 1 > max_cols:
+                            max_cols = last_c + 1
+                    elif last_non_empty_row >= 0:
+                        rows_data.append(())
+                if last_non_empty_row >= 0:
+                    rows_data = rows_data[: last_non_empty_row + 1]
+                else:
+                    rows_data = []
                 col_w = avail_w / max(1, max_cols)
                 row_h = 18.0
                 y = m_top
@@ -762,8 +791,10 @@ def _export_single_via_openpyxl_fallback(
             doc.save(dst_pdf, garbage=4, deflate=True)
         finally:
             doc.close()
+            _shrink_mupdf_store()
     finally:
         wb.close()
+        gc.collect()
 
 
 def _merge_pdf_parts(parts_prefix: str, target_raw: str) -> bool:
@@ -794,6 +825,7 @@ def _merge_pdf_parts(parts_prefix: str, target_raw: str) -> bool:
         merged.save(target_raw)
     finally:
         merged.close()
+        _shrink_mupdf_store()
     return True
 
 
@@ -997,3 +1029,4 @@ def render_excel_preview(
         }
     finally:
         doc.close()
+        _shrink_mupdf_store()

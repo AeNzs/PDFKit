@@ -88,7 +88,7 @@ export function App() {
   });
 
   const [appInfo, setAppInfo] = useState<AppInfo>({
-    version: "1.2.5",
+    version: "1.2.6",
     repo: "AeNzs/PDFKit",
     signature_config_path: "",
     signature_settings_path: "",

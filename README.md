@@ -1,4 +1,4 @@
-# Waresuite / 仓套件 (`v1.2.5`)
+# Waresuite / 仓套件 (`v1.2.6`)
 
 Aplikasi desktop Windows berbasis **Tauri v2 + React + Vite + Tailwind CSS + Lucide Icons** yang ditenagai mesin **Python Sidecar**. Seluruh alur kerja dokumen kantor harian (PDF, Excel, kontrak, audit kelengkapan folder, hingga penataan massal) digabung dalam satu ruang kerja multibahasa (**Bahasa Indonesia**, **简体中文**, **English**), lengkap dengan:
 
@@ -8,6 +8,12 @@ Aplikasi desktop Windows berbasis **Tauri v2 + React + Vite + Tailwind CSS + Luc
 - **In-App Auto-Updater (Tauri v2):** Pengecekan, pengunduhan bertanda tangan (`.sig`), dan instalasi rilis terbaru langsung dari tab *Tentang & Update*.
 
 ---
+
+## Pembaruan Utama v1.2.6
+
+- **Update agar PC kentang lebih lancar (Optimasi Memori Backend):** Ekstraktor kontrak kini memakai streaming `openpyxl` (`read_only=True`) + parser *sparse* (menghemat RAM hingga >18x pada file Excel dengan puluhan ribu sel kosong berformat), pembersihan cache internal PyMuPDF (`store_shrink(100)` + `gc.collect()`), serta penguncian antrean job berat agar RAM tidak menumpuk saat proses paralel.
+- **Perbaikan Deteksi Header Kontrak:** Mencegah baris paragraf/klausul kontrak yang di-merge penuh (seperti Pasal 2 ayat 8 berisi `"No. Kontrak"` dan `"物品名称"`) terdeteksi keliru sebagai header tabel kedua.
+- **Diagnostik Sidecar Lebih Jelas:** Jika proses sidecar Python berhenti mendadak, error kini menampilkan `exit code` dan cuplikan `stderr` terakhir secara akurat.
 
 ## Pembaruan Utama v1.2.5
 
@@ -78,14 +84,14 @@ Aplikasi desktop Windows berbasis **Tauri v2 + React + Vite + Tailwind CSS + Luc
 Pengguna biasa **tidak perlu menginstal Python, Node.js, library apa pun, ataupun Microsoft Excel** (Microsoft Excel / WPS hanya opsional untuk rendering COM di fitur Excel ke PDF).
 
 ### File Installer
-- **Dari halaman GitHub Releases:** `Waresuite_1.2.5_x64-setup.exe` (NSIS) atau `Waresuite_1.2.5_x64_en-US.msi` (MSI) di https://github.com/AeNzs/PDFKit/releases
+- **Dari halaman GitHub Releases:** `Waresuite_1.2.6_x64-setup.exe` (NSIS) atau `Waresuite_1.2.6_x64_en-US.msi` (MSI) di https://github.com/AeNzs/PDFKit/releases
 - **Hasil build lokal:**
-  - `src-tauri\target\release\bundle\nsis\Waresuite_1.2.5_x64-setup.exe`
-  - `src-tauri\target\release\bundle\msi\Waresuite_1.2.5_x64_en-US.msi`
+  - `src-tauri\target\release\bundle\nsis\Waresuite_1.2.6_x64-setup.exe`
+  - `src-tauri\target\release\bundle\msi\Waresuite_1.2.6_x64_en-US.msi`
 - **Kebutuhan sistem:** Windows 10 / Windows 11 (64-bit)
 
 ### Langkah Instalasi
-1. Unduh file installer **`Waresuite_1.2.5_x64-setup.exe`** (disarankan) atau `.msi`.
+1. Unduh file installer **`Waresuite_1.2.6_x64-setup.exe`** (disarankan) atau `.msi`.
 2. Klik dua kali file installer tersebut.
    - Jika muncul jendela biru **Windows Defender SmartScreen** (*"Windows protected your PC"*), klik **More info** lalu klik **Run anyway**.
 3. Ikuti wizard instalasi sampai selesai lalu buka **`Waresuite`** dari Desktop atau Start Menu.
@@ -121,7 +127,7 @@ npm run tauri dev
 
 ---
 
-## Build Ulang Installer (`Waresuite_1.2.5_x64-setup.exe`)
+## Build Ulang Installer (`Waresuite_1.2.6_x64-setup.exe`)
 
 Untuk mengompilasi Python sidecar `.exe` (`src-tauri\binaries\pdfkit-backend-x86_64-pc-windows-msvc.exe`), mem-build bundle installer NSIS & MSI Tauri v2, serta menghasilkan manifest updater `latest.json`:
 
@@ -130,9 +136,9 @@ Untuk mengompilasi Python sidecar `.exe` (`src-tauri\binaries\pdfkit-backend-x86
 ```
 
 Hasil build tersedia di:
-- Installer NSIS: `src-tauri\target\release\bundle\nsis\Waresuite_1.2.5_x64-setup.exe`
+- Installer NSIS: `src-tauri\target\release\bundle\nsis\Waresuite_1.2.6_x64-setup.exe`
 - Manifest & Tanda Tangan Updater: `src-tauri\target\release\bundle\nsis\latest.json` & `.sig`
-- Installer MSI: `src-tauri\target\release\bundle\msi\Waresuite_1.2.5_x64_en-US.msi`
+- Installer MSI: `src-tauri\target\release\bundle\msi\Waresuite_1.2.6_x64_en-US.msi`
 - Aplikasi Release: `src-tauri\target\release\pdfkit.exe`
 
 ---

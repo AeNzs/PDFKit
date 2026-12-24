@@ -330,7 +330,7 @@ def _call_gemini_interactions(
             headers={
                 "Content-Type": "application/json",
                 "x-goog-api-key": clean_key,
-                "User-Agent": "Waresuite/1.2.5",
+                "User-Agent": "Waresuite/1.2.6",
             },
         )
         try:
@@ -430,7 +430,7 @@ def refresh_ai_models(api_key: Optional[str] = None) -> Dict[str, Any]:
         method="GET",
         headers={
             "x-goog-api-key": use_key,
-            "User-Agent": "Waresuite/1.2.5",
+            "User-Agent": "Waresuite/1.2.6",
         },
     )
     ssl_ctx = _build_ssl_context()

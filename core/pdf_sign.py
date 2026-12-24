@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import gc
 import json
 import mimetypes
 import os
@@ -13,6 +14,13 @@ from typing import Any, Callable, Dict, List, Optional
 
 import pymupdf
 from openpyxl import load_workbook
+
+
+def _shrink_mupdf_store() -> None:
+    try:
+        pymupdf.TOOLS.store_shrink(100)
+    except Exception:
+        pass
 
 
 def get_app_dir() -> str:
@@ -292,11 +300,13 @@ def normalize_split_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 def load_split_excel(excel_path: str) -> List[Dict[str, Any]]:
     """Read Column A (keyword) and Column B (output filename) from active sheet."""
-    wb = load_workbook(excel_path, data_only=True)
+    wb = load_workbook(excel_path, data_only=True, read_only=True)
     try:
         ws = wb.active
+        if hasattr(ws, "reset_dimensions"):
+            ws.reset_dimensions()
         data: List[Dict[str, Any]] = []
-        for row in ws.iter_rows(min_row=1, values_only=True):
+        for row in ws.iter_rows(min_row=1, max_col=2, values_only=True):
             keyword = row[0] if len(row) > 0 else None
             filename = row[1] if len(row) > 1 else None
             if keyword is None or filename is None:
@@ -382,6 +392,8 @@ def split_pdf(
         return result
     finally:
         doc.close()
+        _shrink_mupdf_store()
+        gc.collect()
 
 
 def page_matches(rule: Dict[str, Any], page_number: int, page_count: int) -> bool:
@@ -464,7 +476,12 @@ def find_anchor_rects(page: pymupdf.Page, anchor: str) -> List[pymupdf.Rect]:
     return []
 
 
-def insert_signature_by_text(page: pymupdf.Page, rule: Dict[str, Any], image_path: str) -> bool:
+def insert_signature_by_text(
+    page: pymupdf.Page,
+    rule: Dict[str, Any],
+    image_path: str,
+    image_bytes: Optional[bytes] = None,
+) -> bool:
     anchor = str(rule.get("anchor", ""))
     if not anchor:
         return False
@@ -479,18 +496,29 @@ def insert_signature_by_text(page: pymupdf.Page, rule: Dict[str, Any], image_pat
     height = float(rule.get("height", 43))
 
     sign_rect = pymupdf.Rect(r.x0 + x, r.y0 + y, r.x0 + x + width, r.y0 + y + height)
-    page.insert_image(sign_rect, filename=image_path, keep_proportion=True, overlay=True)
+    if image_bytes is not None:
+        page.insert_image(sign_rect, stream=image_bytes, keep_proportion=True, overlay=True)
+    else:
+        page.insert_image(sign_rect, filename=image_path, keep_proportion=True, overlay=True)
     return True
 
 
-def insert_signature_by_coordinate(page: pymupdf.Page, rule: Dict[str, Any], image_path: str) -> bool:
+def insert_signature_by_coordinate(
+    page: pymupdf.Page,
+    rule: Dict[str, Any],
+    image_path: str,
+    image_bytes: Optional[bytes] = None,
+) -> bool:
     x = float(rule.get("offset_x", 0))
     y = float(rule.get("offset_y", 0))
     width = float(rule.get("width", 60))
     height = float(rule.get("height", 43))
 
     sign_rect = pymupdf.Rect(x, y, x + width, y + height)
-    page.insert_image(sign_rect, filename=image_path, keep_proportion=True, overlay=True)
+    if image_bytes is not None:
+        page.insert_image(sign_rect, stream=image_bytes, keep_proportion=True, overlay=True)
+    else:
+        page.insert_image(sign_rect, filename=image_path, keep_proportion=True, overlay=True)
     return True
 
 
@@ -504,6 +532,7 @@ def sign_pdf(
     doc = pymupdf.open(pdf_path)
     try:
         counters: List[Dict[str, Any]] = []
+        image_bytes_cache: Dict[str, bytes] = {}
         for rule_index, rule in enumerate(rules):
             if not rule.get("enabled", True):
                 continue
@@ -514,11 +543,15 @@ def sign_pdf(
             image_path = resolve_image_path(signature_dir, image_name)
             if not os.path.exists(image_path):
                 raise FileNotFoundError(f"Signature image not found:\n{image_path}")
+            if image_path not in image_bytes_cache:
+                with open(image_path, "rb") as img_f:
+                    image_bytes_cache[image_path] = img_f.read()
             counters.append(
                 {
                     "index": rule_index + 1,
                     "rule": rule,
                     "image_path": image_path,
+                    "image_bytes": image_bytes_cache[image_path],
                     "count": 0,
                     "missed_pages": [],
                 }
@@ -532,9 +565,13 @@ def sign_pdf(
                     continue
                 base = str(rule.get("base", "text")).lower()
                 if base == "coordinate":
-                    inserted = insert_signature_by_coordinate(page, rule, item["image_path"])
+                    inserted = insert_signature_by_coordinate(
+                        page, rule, item["image_path"], image_bytes=item["image_bytes"]
+                    )
                 else:
-                    inserted = insert_signature_by_text(page, rule, item["image_path"])
+                    inserted = insert_signature_by_text(
+                        page, rule, item["image_path"], image_bytes=item["image_bytes"]
+                    )
                 if inserted:
                     item["count"] += 1
                 elif base != "coordinate":
@@ -543,6 +580,8 @@ def sign_pdf(
         doc.save(signed_path, garbage=4, deflate=True)
     finally:
         doc.close()
+        _shrink_mupdf_store()
+        gc.collect()
 
     for item in counters:
         rule = item["rule"]
@@ -780,3 +819,4 @@ def render_pdf_preview_page(
         }
     finally:
         doc.close()
+        _shrink_mupdf_store()

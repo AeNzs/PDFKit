@@ -78,15 +78,16 @@ def build_move_entries_from_rows(root_folder: str, rows: List[Dict[str, Any]]) -
 
 def read_mapping_excel_rows(excel_path: str) -> List[Dict[str, str]]:
     """Read rows from an Excel mapping file into editable table format without requiring root_folder."""
-    wb = load_workbook(_clean_path(excel_path), data_only=True)
+    wb = load_workbook(_clean_path(excel_path), data_only=True, read_only=True)
     try:
         ws = wb.worksheets[0]
+        if hasattr(ws, "reset_dimensions"):
+            ws.reset_dimensions()
         rows: List[Dict[str, str]] = []
-        row_idx = 2
-        while True:
-            raw_item = ws.cell(row=row_idx, column=1).value
-            raw_folder = ws.cell(row=row_idx, column=2).value
-            raw_type = ws.cell(row=row_idx, column=3).value
+        for row in ws.iter_rows(min_row=2, max_col=3, values_only=True):
+            raw_item = row[0] if len(row) > 0 else None
+            raw_folder = row[1] if len(row) > 1 else None
+            raw_type = row[2] if len(row) > 2 else None
             if raw_item is None or str(raw_item).strip() == "":
                 break
             type_text = str(raw_type or "").strip().lower()
@@ -103,7 +104,6 @@ def read_mapping_excel_rows(excel_path: str) -> List[Dict[str, str]]:
                     "item_type": norm_type,
                 }
             )
-            row_idx += 1
         return rows
     finally:
         wb.close()
@@ -125,15 +125,16 @@ def find_mapping_excel(start_folder: str, filename: str = "mapping.xlsx") -> Opt
 
 def load_move_entries(root_folder: str, excel_path: str) -> List[MoveEntry]:
     """Read mapping.xlsx from Row 2 (Col A: name, Col B: dest folder, Col C: file/folder)."""
-    wb = load_workbook(excel_path, data_only=True)
+    wb = load_workbook(excel_path, data_only=True, read_only=True)
     try:
         ws = wb.worksheets[0]
+        if hasattr(ws, "reset_dimensions"):
+            ws.reset_dimensions()
         entries: List[MoveEntry] = []
-        row_idx = 2
-        while True:
-            raw_item = ws.cell(row=row_idx, column=1).value
-            raw_folder = ws.cell(row=row_idx, column=2).value
-            raw_type = ws.cell(row=row_idx, column=3).value
+        for row_idx, row in enumerate(ws.iter_rows(min_row=2, max_col=3, values_only=True), start=2):
+            raw_item = row[0] if len(row) > 0 else None
+            raw_folder = row[1] if len(row) > 1 else None
+            raw_type = row[2] if len(row) > 2 else None
 
             if raw_item is None or str(raw_item).strip() == "":
                 break
@@ -162,7 +163,6 @@ def load_move_entries(root_folder: str, excel_path: str) -> List[MoveEntry]:
                     status="ready" if exists else "missing",
                 )
             )
-            row_idx += 1
         return entries
     finally:
         wb.close()
