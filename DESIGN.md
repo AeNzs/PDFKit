@@ -11,7 +11,7 @@
 - **Audience:** Office and operations staff handling Indonesian, Simplified Chinese, and English document batches daily.
 - **Visual Direction:** 6 distinct curated pastel accent presets (**Aqua Mint** default, **Rose Coral**, **Warm Amber**, **Emerald Sage**, **Soft Lavender**, **Warm Charcoal**) paired with high-contrast slate surfaces via CSS variables (`data-accent`), `rounded-xl` / `rounded-2xl` geometry, minimalist frameless custom titlebar, collapsible navigation rail, browser-style tool tabs, and `grid-rows` accordion cards keeping primary forms above the fold.
 - **Identity Anchors:**
-  - Custom app logo (`/applogo.png` / `assets/applogo.ico`) in the frameless titlebar and Windows installer/window icon.
+  - Custom app logo (`/applogo.png` / `src-tauri/icons/icon.ico`) in the frameless titlebar and Windows installer/window icon.
   - Minimalist sidebar footer housing unified **Settings** (Appearance & Accent Color Presets, Language, Google AI Studio Model, About & Updates + GitHub/IG links) and version label.
   - Functional Home launcher featuring **Pinned Tools**, **Recent Workspaces** (1-click open with folder auto-fill), and all grouped workflows.
   - Theme mode (`Light | Dark`), accent preset, and interface language (`ID | 中文 | EN`) configured inside Settings and automatically persisted in `localStorage`.

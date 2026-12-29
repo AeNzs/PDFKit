@@ -6,9 +6,9 @@ cd /d "%~dp0\.."
 set "VENV_PY=.venv\Scripts\python.exe"
 set "VENV_PYI=.venv\Scripts\pyinstaller.exe"
 if not exist "%VENV_PYI%" (
-    if exist "C:\Users\User\.gemini\antigravity\scratch\pdf_tool_build_venv\Scripts\pyinstaller.exe" (
-        set "VENV_PY=C:\Users\User\.gemini\antigravity\scratch\pdf_tool_build_venv\Scripts\python.exe"
-        set "VENV_PYI=C:\Users\User\.gemini\antigravity\scratch\pdf_tool_build_venv\Scripts\pyinstaller.exe"
+    if defined PDFKIT_VENV if exist "%PDFKIT_VENV%\Scripts\pyinstaller.exe" (
+        set "VENV_PY=%PDFKIT_VENV%\Scripts\python.exe"
+        set "VENV_PYI=%PDFKIT_VENV%\Scripts\pyinstaller.exe"
     ) else (
         echo Creating virtual environment and installing dependencies...
         python -m venv .venv
@@ -39,8 +39,8 @@ if not exist "node_modules" call npm install
 
 echo [3/3] Building Tauri desktop bundle and installer...
 if "%TAURI_SIGNING_PRIVATE_KEY%"=="" (
-    if exist "C:\Users\User\.tauri\waresuite.key" (
-        set "TAURI_SIGNING_PRIVATE_KEY=C:\Users\User\.tauri\waresuite.key"
+    if exist "%USERPROFILE%\.tauri\waresuite.key" (
+        set "TAURI_SIGNING_PRIVATE_KEY=%USERPROFILE%\.tauri\waresuite.key"
         set "TAURI_SIGNING_PRIVATE_KEY_PASSWORD="
     )
 )

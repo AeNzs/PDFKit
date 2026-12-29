@@ -153,7 +153,7 @@ Hasil build tersedia di:
 ## Struktur Proyek
 
 ```text
-PDF整理工具/
+PDFKit/
 ├── backend/                     # Python NDJSON-RPC sidecar server
 │   └── sidecar_server.py
 ├── core/                        # Mesin logika Python
@@ -180,9 +180,10 @@ PDF整理工具/
 ├── src-tauri/                   # Host Rust Tauri v2, plugin updater & manajer sidecar
 │   ├── Cargo.toml
 │   ├── tauri.conf.json
+│   ├── icons/                   # Ikon aplikasi PNG & ICO untuk build Tauri
 │   └── src/
-├── assets/                      # Logo aplikasi (PNG & ICO)
-├── public/                      # Aset statis frontend Vite
+├── public/                      # Aset statis frontend Vite (termasuk applogo.png)
+├── tests/                       # Tes unit & regresi memori/AI
 ├── packaging/                   # Skrip build Tauri, updater latest.json & ikon
 │   ├── build_tauri.bat
 │   ├── generate_latest_json.py

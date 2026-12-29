@@ -168,16 +168,9 @@ impl SidecarState {
             .filter(|p| p.is_file());
 
         if python_exe.is_none() {
-            for cand in [
-                root.join(".venv").join("Scripts").join("python.exe"),
-                PathBuf::from(
-                    r"C:\Users\User\.gemini\antigravity\scratch\pdf_tool_build_venv\Scripts\python.exe",
-                ),
-            ] {
-                if cand.is_file() {
-                    python_exe = Some(cand);
-                    break;
-                }
+            let local_venv = root.join(".venv").join("Scripts").join("python.exe");
+            if local_venv.is_file() {
+                python_exe = Some(local_venv);
             }
         }
 
