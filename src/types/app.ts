@@ -430,6 +430,9 @@ export interface AiSettings {
   model: string;
   available_models: AiModelOption[];
   models_refreshed_at?: string;
+  custom_prompt?: string;
+  has_custom_prompt?: boolean;
+  default_prompt?: string;
   usage?: AiDailyUsage;
 }
 

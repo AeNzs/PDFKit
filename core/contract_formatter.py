@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -26,6 +27,7 @@ FORMATTED_COLUMNS: List[str] = [
     "Unit English",
     "PT",
 ]
+AI_FORMATTED_COLUMNS: List[str] = ["Kode Kategori", *FORMATTED_COLUMNS]
 
 _STOP_BRAND_WORDS = {
     "inches",
@@ -545,15 +547,16 @@ def format_contract_rows(
     api_key: Optional[str] = None,
     model: Optional[str] = None,
     batch_size: int = 45,
+    custom_prompt: Optional[str] = None,
     log: LogCallback = None,
     progress: ProgressCallback = None,
 ) -> Dict[str, Any]:
-    """Clean & split contract rows into 8 columns using either local VBA rules or Gemini AI."""
+    """Clean & split contract rows using local VBA rules (8 cols) or Gemini AI (9 cols with Kode Kategori)."""
     clean_mode = "ai" if str(mode or "").strip().lower() == "ai" else "offline"
     total = len(rows)
     if total == 0:
         return {
-            "columns": list(FORMATTED_COLUMNS),
+            "columns": list(AI_FORMATTED_COLUMNS if clean_mode == "ai" else FORMATTED_COLUMNS),
             "rows": [],
             "mode": clean_mode,
             "model": "",
@@ -579,6 +582,11 @@ def format_contract_rows(
     stored = load_ai_settings(include_secret=True)
     use_key = (api_key or "").strip() or stored["api_key"]
     use_model = (model or "").strip() or stored["model"] or DEFAULT_AI_MODEL
+    use_prompt = (
+        str(custom_prompt).strip()
+        if custom_prompt is not None
+        else str(stored.get("custom_prompt") or "").strip()
+    )
     if not use_key:
         raise ValueError("Google AI Studio API Key is not configured.")
 
@@ -586,9 +594,12 @@ def format_contract_rows(
     formatted_by_idx: Dict[int, Dict[str, str]] = {}
 
     if log:
-        log(f"[AI Formatting] Model: {use_model} | Total {total} baris (batch {safe_batch})...")
+        prompt_tag = "Custom Prompt" if use_prompt else "Default Prompt (17 Kategori)"
+        log(f"[AI Formatting] Model: {use_model} | {prompt_tag} | Total {total} baris (batch {safe_batch})...")
 
     for start in range(0, total, safe_batch):
+        if start > 0:
+            time.sleep(0.8)
         end = min(total, start + safe_batch)
         batch_payload = [
             {
@@ -600,7 +611,11 @@ def format_contract_rows(
             for i in range(start, end)
         ]
         ai_items = format_batch_with_gemini(
-            batch_payload, api_key=use_key, model=use_model, log=log
+            batch_payload,
+            api_key=use_key,
+            model=use_model,
+            custom_prompt=use_prompt or None,
+            log=log,
         )
         for item in ai_items:
             try:
@@ -609,6 +624,7 @@ def format_contract_rows(
                 continue
             if 0 <= item_idx < total:
                 formatted_by_idx[item_idx] = {
+                    "Kode Kategori": clean_text(item.get("kategori_kode", "")).upper(),
                     "No Kerja": raw_list[item_idx]["no_kerja"],
                     "Nama Barang Mandarin": clean_text(item.get("nama_cn", "")),
                     "Nama English": clean_text(item.get("nama_en", "")),
@@ -631,13 +647,14 @@ def format_contract_rows(
             final_rows.append(formatted_by_idx[idx])
         else:
             fallback_count += 1
-            final_rows.append(format_single_row_offline(raw_list[idx]))
+            fb = format_single_row_offline(raw_list[idx])
+            final_rows.append({"Kode Kategori": "", **fb})
 
     if log and fallback_count > 0:
         log(f"[AI Formatting] {fallback_count} baris dilengkapi menggunakan aturan offline.")
 
     return {
-        "columns": list(FORMATTED_COLUMNS),
+        "columns": list(AI_FORMATTED_COLUMNS),
         "rows": final_rows,
         "mode": "ai",
         "model": use_model,
@@ -689,9 +706,13 @@ def write_formatted_contract_workbook(
             cell.border = border
             if is_alt:
                 cell.fill = zebra_fill
-            cell.alignment = Alignment(vertical="center", wrap_text=True)
+            if col_name == "Kode Kategori":
+                cell.alignment = Alignment(horizontal="center", vertical="center")
+            else:
+                cell.alignment = Alignment(vertical="center", wrap_text=True)
 
     preferred_widths = {
+        "Kode Kategori": 14,
         "No Kerja": 18,
         "Nama Barang Mandarin": 26,
         "Nama English": 28,

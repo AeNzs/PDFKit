@@ -31,6 +31,7 @@ if not exist "src-tauri\binaries" mkdir "src-tauri\binaries"
   --exclude-module PySide6 ^
   --exclude-module tkinter ^
   --exclude-module numpy ^
+  --exclude-module PIL ^
   backend\sidecar_server.py
 
 echo [2/3] Installing npm dependencies if missing...

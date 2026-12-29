@@ -17,6 +17,8 @@ if ROOT_DIR not in sys.path:
     sys.path.insert(0, ROOT_DIR)
 
 from core.ai_helper import (
+    export_default_prompt_txt,
+    import_custom_prompt_txt,
     load_ai_settings,
     refresh_ai_models,
     save_ai_settings,
@@ -799,11 +801,13 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
         mode = str(params.get("mode") or "offline")
         api_key = params.get("api_key")
         model = params.get("model")
+        custom_prompt = params.get("custom_prompt")
         return format_contract_rows(
             rows=rows,
             mode=mode,
             api_key=str(api_key) if api_key else None,
             model=str(model) if model else None,
+            custom_prompt=str(custom_prompt) if custom_prompt is not None else None,
             log=_make_logger(req_id, "contract_extractor"),
             progress=_make_progress(req_id, "contract_extractor"),
         )
@@ -835,10 +839,21 @@ def handle_request(req_id: int, method: str, params: Dict[str, Any]) -> Any:
     if method == "ai.save_settings":
         api_key = params.get("api_key")
         model = params.get("model")
+        has_prompt_param = "custom_prompt" in params
+        custom_prompt = str(params.get("custom_prompt") or "") if has_prompt_param else None
         return save_ai_settings(
             api_key=str(api_key) if api_key is not None else None,
             model=str(model) if model is not None else None,
+            custom_prompt=custom_prompt,
         )
+
+    if method == "ai.import_prompt_txt":
+        path = str(params.get("path") or "").strip()
+        return {"text": import_custom_prompt_txt(path)}
+
+    if method == "ai.export_default_prompt_txt":
+        output_path = str(params.get("output_path") or "").strip()
+        return {"path": export_default_prompt_txt(output_path)}
 
     if method == "ai.test_connection":
         api_key = params.get("api_key")

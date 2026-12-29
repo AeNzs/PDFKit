@@ -7,19 +7,22 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  FileText,
   Info,
   KeyRound,
   Loader2,
   Moon,
   Palette,
   RefreshCw,
+  RotateCcw,
   Settings,
   Sparkles,
   Sun,
+  Upload,
   X,
 } from "lucide-react";
 import { ACCENT_PRESETS, FONT_PRESETS, FONT_SIZE_OPTIONS } from "../lib/appPrefs";
-import { backendCall, isTauriRuntime } from "../lib/backend";
+import { backendCall, isTauriRuntime, pickFileDialog, saveFileDialog } from "../lib/backend";
 import { fmt, type UiDictionary } from "../lib/i18n";
 import { ToggleSwitch } from "./ToggleSwitch";
 import type {
@@ -145,6 +148,7 @@ export function SettingsModal({
   const [models, setModels] = useState<AiModelOption[]>(aiSettings.available_models || []);
   const [selectedModel, setSelectedModel] = useState(aiSettings.model || "gemini-3.5-flash-lite");
   const [customModel, setCustomModel] = useState("");
+  const [customPromptInput, setCustomPromptInput] = useState(aiSettings.custom_prompt || "");
   const [liveSettings, setLiveSettings] = useState<AiSettings>(aiSettings);
   const [refreshing, setRefreshing] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -161,6 +165,7 @@ export function SettingsModal({
     setShowKey(false);
     setLiveSettings(aiSettings);
     setModels(aiSettings.available_models || []);
+    setCustomPromptInput(aiSettings.custom_prompt || "");
     const presetIds = new Set((aiSettings.available_models || []).map((m) => m.id));
     if (aiSettings.model && !presetIds.has(aiSettings.model)) {
       setSelectedModel("__custom__");
@@ -177,6 +182,7 @@ export function SettingsModal({
           if (!fresh) return;
           setLiveSettings(fresh);
           setModels(fresh.available_models || []);
+          setCustomPromptInput(fresh.custom_prompt || "");
           onAiSaved(fresh);
         })
         .catch(() => {});
@@ -267,12 +273,67 @@ export function SettingsModal({
     }
   };
 
+  const handleExportDefaultPrompt = async () => {
+    setStatus({ kind: "idle", text: "" });
+    if (!isTauriRuntime()) {
+      const content = liveSettings.default_prompt || "";
+      const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "waresuite_default_ai_prompt.txt";
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatus({
+        kind: "ok",
+        text: fmt(t.aiPromptExportedOk, { path: "waresuite_default_ai_prompt.txt" }),
+      });
+      return;
+    }
+    try {
+      const targetPath = await saveFileDialog(
+        t.aiPromptExportDefaultTitle,
+        "waresuite_default_ai_prompt.txt",
+        ["txt"]
+      );
+      if (!targetPath) return;
+      const res = await backendCall<{ path: string }>("ai.export_default_prompt_txt", {
+        output_path: targetPath,
+      });
+      setStatus({
+        kind: "ok",
+        text: fmt(t.aiPromptExportedOk, { path: res.path }),
+      });
+    } catch (err) {
+      setStatus({ kind: "err", text: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const handleImportPromptTxt = async () => {
+    setStatus({ kind: "idle", text: "" });
+    if (!isTauriRuntime()) return;
+    try {
+      const filePath = await pickFileDialog(t.aiPromptImportBtn, ["txt"]);
+      if (!filePath) return;
+      const res = await backendCall<{ text: string }>("ai.import_prompt_txt", {
+        path: filePath,
+      });
+      setCustomPromptInput(res.text || "");
+      setStatus({ kind: "ok", text: t.aiPromptImportedOk });
+    } catch (err) {
+      setStatus({ kind: "err", text: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
   const handleSaveAi = async () => {
+    const cleanedPrompt = customPromptInput.trim();
     if (!isTauriRuntime()) {
       onAiSaved({
         ...aiSettings,
         has_api_key: Boolean(apiKeyInput.trim() || aiSettings.has_api_key),
         model: effectiveModel,
+        custom_prompt: cleanedPrompt,
+        has_custom_prompt: Boolean(cleanedPrompt),
       });
       setStatus({ kind: "ok", text: t.aiSaved });
       setTimeout(() => onClose(), 350);
@@ -281,9 +342,14 @@ export function SettingsModal({
     setSaving(true);
     setStatus({ kind: "idle", text: "" });
     try {
-      const params: Record<string, unknown> = { model: effectiveModel };
+      const params: Record<string, unknown> = {
+        model: effectiveModel,
+        custom_prompt: cleanedPrompt,
+      };
       if (apiKeyInput.trim()) params.api_key = apiKeyInput.trim();
       const next = await backendCall<AiSettings>("ai.save_settings", params);
+      setLiveSettings(next);
+      setCustomPromptInput(next.custom_prompt || "");
       onAiSaved(next);
       setStatus({ kind: "ok", text: t.aiSaved });
       setTimeout(() => onClose(), 450);
@@ -665,6 +731,71 @@ export function SettingsModal({
                     )}
                   </div>
                 </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <label className="font-semibold text-[#0F172A] dark:text-[#F1F8FA] flex items-center gap-1.5">
+                      <FileText className="w-3.5 h-3.5 text-brand-ink dark:text-brand-primary" />
+                      <span>{t.aiPromptLabel}</span>
+                    </label>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${
+                        customPromptInput.trim()
+                          ? "bg-brand-soft text-[#0F172A] dark:bg-brand-dark-soft dark:text-brand-primary"
+                          : "bg-[#F1F5F9] text-[#475569] dark:bg-brand-dark-hover dark:text-[#94B4BC]"
+                      }`}
+                    >
+                      {customPromptInput.trim() ? t.aiPromptUsingCustom : t.aiPromptUsingDefault}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={saving || testing}
+                      onClick={() => void handleExportDefaultPrompt()}
+                      title={t.aiPromptExportDefaultTitle}
+                      aria-label={t.aiPromptExportDefaultTitle}
+                      className="w-7 h-7 inline-flex items-center justify-center rounded-lg border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#162228] text-[#0F172A] dark:text-brand-primary hover:border-brand-primary disabled:opacity-50"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving || testing}
+                      onClick={() => void handleImportPromptTxt()}
+                      className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg text-[11px] font-semibold border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#162228] text-[#0F172A] dark:text-brand-primary hover:border-brand-primary disabled:opacity-50"
+                    >
+                      <Upload className="w-3 h-3" />
+                      <span>{t.aiPromptImportBtn}</span>
+                    </button>
+                    {customPromptInput.trim() && (
+                      <button
+                        type="button"
+                        disabled={saving || testing}
+                        onClick={() => setCustomPromptInput("")}
+                        title={t.aiPromptResetBtn}
+                        aria-label={t.aiPromptResetBtn}
+                        className="w-7 h-7 inline-flex items-center justify-center rounded-lg border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#162228] text-[#475569] dark:text-[#94B4BC] hover:border-brand-primary hover:text-[#0F172A] dark:hover:text-[#F1F8FA] disabled:opacity-50"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <textarea
+                  rows={4}
+                  value={customPromptInput}
+                  onChange={(e) => setCustomPromptInput(e.target.value)}
+                  placeholder={t.aiPromptPlaceholder}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] text-[11.5px] leading-relaxed text-[#0F172A] dark:text-[#F1F8FA] focus:outline-none focus:ring-2 focus:ring-brand-primary resize-y"
+                />
+                <p className="text-[11px] text-[#475569] dark:text-[#94B4BC]">
+                  {t.aiPromptHint}
+                </p>
               </div>
 
               <div className="rounded-xl border border-[#E2E8F0] dark:border-[#1E2D33] bg-[#F8FAFC] dark:bg-[#0E1619] p-3 space-y-1.5">

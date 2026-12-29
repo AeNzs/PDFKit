@@ -605,6 +605,16 @@ export interface UiDictionary {
   aiUsageNote: string;
   aiOpenQuotaBtn: string;
   aiRateLimitBadge: string;
+  aiPromptLabel: string;
+  aiPromptUsingDefault: string;
+  aiPromptUsingCustom: string;
+  aiPromptExportDefaultTitle: string;
+  aiPromptImportBtn: string;
+  aiPromptResetBtn: string;
+  aiPromptPlaceholder: string;
+  aiPromptHint: string;
+  aiPromptExportedOk: string;
+  aiPromptImportedOk: string;
 }
 
 export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
@@ -1197,6 +1207,16 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     aiUsageNote: "Google AI Studio tidak menyediakan API publik untuk sisa kuota proyek. Cek sisa kuota resmi di dashboard:",
     aiOpenQuotaBtn: "Cek Sisa Kuota",
     aiRateLimitBadge: "Limit tercapai",
+    aiPromptLabel: "Custom Prompt AI",
+    aiPromptUsingDefault: "Default (17 Kategori)",
+    aiPromptUsingCustom: "Custom Aktif",
+    aiPromptExportDefaultTitle: "Export Default Prompt (.txt)",
+    aiPromptImportBtn: "Import .txt",
+    aiPromptResetBtn: "Reset Default",
+    aiPromptPlaceholder: "Kosongkan untuk memakai default prompt (termasuk pengelompokan 17 kategori BJA-BLA)...",
+    aiPromptHint: "Kosong = pakai default. Struktur output JSON tetap dijaga otomatis oleh aplikasi.",
+    aiPromptExportedOk: "Default prompt diekspor ke: {path}",
+    aiPromptImportedOk: "Prompt dimuat dari file .txt. Klik Simpan untuk menerapkan.",
   },
   zh: {
     appTitle: "仓套件",
@@ -1787,6 +1807,16 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     aiUsageNote: "Google AI Studio 未开放查询项目剩余额度的公开 API，可在控制台查看官方实时额度：",
     aiOpenQuotaBtn: "查看剩余额度",
     aiRateLimitBadge: "已触发限流",
+    aiPromptLabel: "自定义 AI 提示词",
+    aiPromptUsingDefault: "默认（含17类分组）",
+    aiPromptUsingCustom: "已启用自定义",
+    aiPromptExportDefaultTitle: "导出默认提示词 (.txt)",
+    aiPromptImportBtn: "导入 .txt",
+    aiPromptResetBtn: "恢复默认",
+    aiPromptPlaceholder: "留空则使用默认提示词（包含 BJA-BLA 17 类自动分组）...",
+    aiPromptHint: "留空即使用默认提示词；JSON 输出格式由系统自动保护。",
+    aiPromptExportedOk: "默认提示词已导出至：{path}",
+    aiPromptImportedOk: "已从 .txt 导入提示词，点击保存生效。",
   },
   en: {
     appTitle: "Waresuite",
@@ -2377,6 +2407,16 @@ export const UI_STRINGS: Record<LanguageCode, UiDictionary> = {
     aiUsageNote: "Google AI Studio has no public API for remaining project quota. Check live quota in dashboard:",
     aiOpenQuotaBtn: "Check Quota",
     aiRateLimitBadge: "Rate limited",
+    aiPromptLabel: "Custom AI Prompt",
+    aiPromptUsingDefault: "Default (17 Categories)",
+    aiPromptUsingCustom: "Custom Active",
+    aiPromptExportDefaultTitle: "Export Default Prompt (.txt)",
+    aiPromptImportBtn: "Import .txt",
+    aiPromptResetBtn: "Reset Default",
+    aiPromptPlaceholder: "Leave empty to use the default prompt (includes BJA-BLA 17-category grouping)...",
+    aiPromptHint: "Empty = default prompt. Strict JSON output schema is preserved automatically.",
+    aiPromptExportedOk: "Default prompt exported to: {path}",
+    aiPromptImportedOk: "Prompt loaded from .txt. Click Save to apply.",
   },
 };
 

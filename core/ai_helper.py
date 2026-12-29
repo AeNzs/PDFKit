@@ -47,13 +47,14 @@ AVAILABLE_MODELS: List[Dict[str, str]] = [
     },
 ]
 
-CONTRACT_AI_FORMATTING_PROMPT = """Tolong rapikan file Excel yang saya lampirkan dengan aturan berikut:
+DEFAULT_CONTRACT_AI_PROMPT = """Tolong rapikan file Excel yang saya lampirkan dengan aturan berikut:
 
 1. Struktur Kolom Output (Sheet utama: `Hasil_Rekap_Bersih`):
-   Ubah kolom dari `Hasil_Ekstrak` menjadi 8 kolom berurutan:
-   `No Kerja` | `Nama Barang Mandarin` | `Nama English` | `Spek Mandarin` | `Spek English` | `Unit Mandarin` | `Unit English` | `PT`
+   Ubah kolom dari `Hasil_Ekstrak` menjadi 9 kolom berurutan:
+   `Kode Kategori` | `No Kerja` | `Nama Barang Mandarin` | `Nama English` | `Spek Mandarin` | `Spek English` | `Unit Mandarin` | `Unit English` | `PT`
 
 2. Aturan Pembersihan & Pemisahan Data:
+   - Kode Kategori: Kelompokkan setiap barang ke SATU kode singkatan 3 huruf yang paling tepat sesuai tabel pengelompokan di bawah. Jika tidak termasuk kategori khusus lainnya, gunakan `BJA` (备品备件).
    - Nama Barang: Pisahkan teks Mandarin ke `Nama Barang Mandarin`, dan seluruh teks non-Mandarin (Inggris/Indonesia) ke `Nama English`. Jika hanya satu bahasa, lengkapi terjemahan pasangannya secara akurat.
    - Spek Barang:
      * HAPUS semua nama merek/brand/produsen (baik dalam huruf Mandarin maupun Latin, beserta label seperti "品牌:", "Brand:", "Merek:"). Pertahankan nomor model, ukuran, daya, voltase, material, warna, standar (SNI/IP), dan kelengkapan.
@@ -61,10 +62,30 @@ CONTRACT_AI_FORMATTING_PROMPT = """Tolong rapikan file Excel yang saya lampirkan
    - Satuan (Unit): Pisahkan ke `Unit Mandarin` dan `Unit English` (contoh: `套/set` -> `套` | `set`, `具EA` -> `具` | `EA`, `PCS` -> `个` | `PCS`, `辆` atau `台` -> `辆`/`台` | `unit`).
    - PT: Ambil dari kolom `PT Pemilik` tanpa diubah.
 
-Output Contract (Strict JSON):
+3. Tabel Pengelompokan 17 Kategori (`Kode` | `Jenis` | `Cakupan Barang`):
+   - `BJA` | 备品备件 | 不是其他类，就是备件/包括：螺栓螺丝、电动机、三角带、减速机、轴流风机、破布、输送带、轴承、电动葫芦、驱动装置、吊钩滑轮、缓冲器、制动器、设备的小部件等，托辊，水晶头，滤芯
+   - `DQA` | 电器 | 包括：接触器、继电器、断路器、模块、开关按钮、配电柜/箱、电源、仪表仪器、变送器、灯具、高低压套管、控制器、电容、铜排端子、电缆桥架、软启动器、传感器、冷缩接头终端、绝缘手套/靴等，行程开关，指示灯，工业插头
+   - `GJA` | 工具 | 包括：扳手尺类、钻头钳类、割具刀具、板牙锉刀、千斤顶、电锤/钻、手拉葫芦、电镐、卸扣吊带、铁锤铁锹、磨光切割机、百分表、千分尺等，框式水平仪
+   - `HQA` | 后勤 | 包括：空调、药品、锅碗瓢盆、厨房用具、菜蔬肉类、小卖部物品、烟花爆竹、扫把畚斗、拖把纸篓、垃圾袋、电水壶等
+   - `BGA` | 办公 | 包括：办公桌椅、笔、文件夹/架、电脑、打印机、打印纸、订书机、订书针、回形针、长尾夹、墨盒硒鼓、记录本等
+   - `LBA` | 劳保 | 包括：工作服、劳保鞋、安全帽、雨鞋雨衣、口罩手套、防尘面具、耐酸防腐服、救生衣/圈等
+   - `HYA` | 化验类 | 包括：表样试剂、药品器具、水处理用品、标准筛具、坩埚硅胶、试纸烧杯、样勺等
+   - `ZXA` | 装修 | 包括：地板砖、大理石、花岗岩、铝合金窗户、天花板
+   - `XCA` | 钢材类 | 包括：钢板、槽钢、角铁、H型钢、工字钢、扁铁、无缝/有缝/螺旋管、不锈钢板/管、镀锌管、圆钢、螺纹钢、盘圆、钢卷钢带等
+   - `NCA` | 耐材类 | 包括：浇注料、镁碳砖、镁钙砖、电极糊、修补料、耐火砖、石棉布/绳、石英砂、铁钩料、水口砖、树脂等
+   - `CLA` | 车辆 | 车辆，机具
+   - `MFA` | 密封件类 | 包括：O型圈、骨架油封、四氟垫、组合垫圈、石棉板、橡胶板、各种密封圈等
+   - `YPA` | 机械油类 | 包括：润滑油、齿轮油、液压油、机油
+   - `QTA` | 气体类 | 包括：氧气乙炔、氩气氮气、二氧化碳等
+   - `TJA` | 土建类 | 包括：水泥、沙子、石子、胶合板、木方
+   - `SNA` | 水管类 | 包括：PPR管件、PVC管件、PE管件、镀锌弯头/直接/活接、水龙头、沐浴配件
+   - `BLA` | 泵类 | 包括：潜水泵、污水泵、离心泵、螺杆泵、液压泵、自吸泵"""
+
+_JSON_OUTPUT_CONTRACT = """Output Contract (Strict JSON):
 Return ONLY valid JSON matching the provided schema containing an `items` array.
 Each object in `items` MUST preserve the exact `idx` integer from the input item and contain:
 - `idx` (integer)
+- `kategori_kode` (`Kode Kategori`, 3-letter uppercase category code such as `BJA`, `DQA`, `GJA`, etc., string)
 - `nama_cn` (`Nama Barang Mandarin`, string)
 - `nama_en` (`Nama English`, string)
 - `spek_cn` (`Spek Mandarin`, string, brand/manufacturer removed)
@@ -72,6 +93,17 @@ Each object in `items` MUST preserve the exact `idx` integer from the input item
 - `unit_cn` (`Unit Mandarin`, string)
 - `unit_en` (`Unit English`, string)
 Keep measurements, model numbers, tolerances, materials, and quantities exact and never invent specs."""
+
+
+def build_effective_ai_prompt(custom_prompt: Optional[str] = None) -> str:
+    """Combine user custom prompt (or default 17-category prompt) with the strict JSON output contract."""
+    base = str(custom_prompt or "").strip() or DEFAULT_CONTRACT_AI_PROMPT
+    if "Output Contract (Strict JSON):" in base:
+        return base
+    return f"{base}\n\n{_JSON_OUTPUT_CONTRACT}"
+
+
+CONTRACT_AI_FORMATTING_PROMPT = build_effective_ai_prompt("")
 
 
 def get_ai_settings_path() -> Path:
@@ -146,6 +178,7 @@ def load_ai_settings(include_secret: bool = False) -> Dict[str, Any]:
         else []
     )
     models_refreshed_at = str(data.get("models_refreshed_at") or "")
+    custom_prompt = str(data.get("custom_prompt") or "").strip()
     usage = _normalize_usage(data.get("usage"))
 
     return {
@@ -155,12 +188,19 @@ def load_ai_settings(include_secret: bool = False) -> Dict[str, Any]:
         "model": model,
         "available_models": cached_models if cached_models else AVAILABLE_MODELS,
         "models_refreshed_at": models_refreshed_at,
+        "custom_prompt": custom_prompt,
+        "has_custom_prompt": bool(custom_prompt),
+        "default_prompt": DEFAULT_CONTRACT_AI_PROMPT,
         "usage": usage,
     }
 
 
-def save_ai_settings(api_key: Optional[str] = None, model: Optional[str] = None) -> Dict[str, Any]:
-    """Persist API key and selected Gemini model to AppData, preserving cached models & usage."""
+def save_ai_settings(
+    api_key: Optional[str] = None,
+    model: Optional[str] = None,
+    custom_prompt: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Persist API key, selected Gemini model, and optional custom prompt to AppData."""
     data = _read_raw_ai_file()
     current_key = str(data.get("api_key") or "").strip()
     current_model = str(data.get("model") or "").strip() or DEFAULT_AI_MODEL
@@ -170,8 +210,49 @@ def save_ai_settings(api_key: Optional[str] = None, model: Optional[str] = None)
 
     data["api_key"] = next_key
     data["model"] = next_model
+    if custom_prompt is not None:
+        cleaned_prompt = str(custom_prompt).strip()
+        if cleaned_prompt == DEFAULT_CONTRACT_AI_PROMPT.strip():
+            cleaned_prompt = ""
+        data["custom_prompt"] = cleaned_prompt
     _write_raw_ai_file(data)
     return load_ai_settings(include_secret=False)
+
+
+def import_custom_prompt_txt(file_path: str) -> str:
+    """Read a UTF-8/GB18030 `.txt` prompt file safely (max 200 KB)."""
+    path = Path(str(file_path or "").strip())
+    if not path.is_file():
+        raise FileNotFoundError(f"Prompt file not found: {file_path}")
+    size = path.stat().st_size
+    if size > 200 * 1024:
+        raise ValueError("Prompt .txt file is too large (max 200 KB).")
+    raw_bytes = path.read_bytes()
+    text = ""
+    for enc in ("utf-8-sig", "utf-8", "gb18030", "cp1252"):
+        try:
+            text = raw_bytes.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    else:
+        text = raw_bytes.decode("utf-8", errors="replace")
+    cleaned = text.replace("\r\n", "\n").replace("\r", "\n").strip()
+    if not cleaned:
+        raise ValueError("The selected .txt file is empty.")
+    return cleaned
+
+
+def export_default_prompt_txt(output_path: str) -> str:
+    """Write the built-in default AI formatting prompt (including 17 categories) to a `.txt` file."""
+    target = Path(str(output_path or "").strip())
+    if not str(target):
+        raise ValueError("Output path is required.")
+    if target.suffix.lower() != ".txt":
+        target = target.with_suffix(".txt")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(DEFAULT_CONTRACT_AI_PROMPT.strip() + "\n", encoding="utf-8")
+    return str(target)
 
 
 def _record_usage(data: Dict[str, Any], rate_limited: bool = False) -> None:
@@ -330,7 +411,7 @@ def _call_gemini_interactions(
             headers={
                 "Content-Type": "application/json",
                 "x-goog-api-key": clean_key,
-                "User-Agent": "Waresuite/1.2.6",
+                "User-Agent": "Waresuite/1.2.7",
             },
         )
         try:
@@ -430,7 +511,7 @@ def refresh_ai_models(api_key: Optional[str] = None) -> Dict[str, Any]:
         method="GET",
         headers={
             "x-goog-api-key": use_key,
-            "User-Agent": "Waresuite/1.2.6",
+            "User-Agent": "Waresuite/1.2.7",
         },
     )
     ssl_ctx = _build_ssl_context()
@@ -526,6 +607,7 @@ _BATCH_RESPONSE_SCHEMA: Dict[str, Any] = {
                 "type": "object",
                 "properties": {
                     "idx": {"type": "integer"},
+                    "kategori_kode": {"type": "string"},
                     "nama_cn": {"type": "string"},
                     "nama_en": {"type": "string"},
                     "spek_cn": {"type": "string"},
@@ -535,6 +617,7 @@ _BATCH_RESPONSE_SCHEMA: Dict[str, Any] = {
                 },
                 "required": [
                     "idx",
+                    "kategori_kode",
                     "nama_cn",
                     "nama_en",
                     "spek_cn",
@@ -563,17 +646,19 @@ def format_batch_with_gemini(
     model: str,
     log: Optional[Callable[[str], None]] = None,
     max_retries: int = 3,
+    custom_prompt: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     """Send a batch of item rows (`idx`, `nama_barang`, `spek_barang`, `satuan`) to Gemini Interactions API."""
     if not items:
         return []
 
     payload_text = json.dumps({"items": items}, ensure_ascii=False)
+    system_prompt = build_effective_ai_prompt(custom_prompt)
     raw_reply = _call_gemini_interactions(
         api_key=api_key,
         model=model,
         input_text=f"Process these contract/PO rows:\n{payload_text}",
-        system_instruction=CONTRACT_AI_FORMATTING_PROMPT,
+        system_instruction=system_prompt,
         response_schema=_BATCH_RESPONSE_SCHEMA,
         timeout=150,
         max_retries=max_retries,
